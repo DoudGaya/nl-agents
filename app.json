@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Nillar Agent",
+    "slug": "nillar-agent",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.nillar.agent",
+      "buildNumber": "1"
+    },
+    "android": {
+      "backgroundColor": "#000000",
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
+      },
+      "package": "com.nillar.agent"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Nillar Agent to access the camera to scan Nillar QR codes",
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-font"
+    ],
+    "scheme": "nillar-agent"
+  }
+}
