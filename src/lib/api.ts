@@ -11,6 +11,13 @@ interface ApiOptions {
   headers?: Record<string, string>;
 }
 
+type RefreshResponse = {
+  accessToken: string;
+  refreshToken: string;
+};
+
+let refreshPromise: Promise<string> | null = null;
+
 export class ApiError extends Error {
   constructor(public statusCode: number, message: string, public data?: unknown) {
     super(message);
@@ -30,23 +37,58 @@ function getErrorMessage(payload: unknown): string {
   return 'Request failed';
 }
 
-export async function apiRequest<T = unknown>(endpoint: string, options: ApiOptions = {}): Promise<T> {
-  const { method = 'GET', body, headers = {} } = options;
-  const token = await storage.getToken();
+async function refreshAccessToken(): Promise<string> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    const refreshToken = await storage.getRefreshToken();
+    if (!refreshToken) throw new ApiError(401, 'Your session has expired. Please sign in again.');
+    const response = await fetch(`${BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-app-source': 'nillar-agent-mobile',
+      },
+      body: JSON.stringify({ refreshToken }),
+    });
+    const payload = await response.json().catch(() => ({})) as Partial<RefreshResponse> & { error?: string };
+    if (!response.ok || !payload.accessToken || !payload.refreshToken) {
+      throw new ApiError(response.status, payload.error || 'Your session has expired. Please sign in again.');
+    }
+    await storage.setTokens(payload.accessToken, payload.refreshToken);
+    return payload.accessToken;
+  })().finally(() => { refreshPromise = null; });
+  return refreshPromise;
+}
 
+async function performRequest(endpoint: string, options: ApiOptions, token: string | null) {
+  const { method = 'GET', body, headers = {} } = options;
   const reqHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
-    'x-app-source': 'nillar-agent',
+    'x-app-source': 'nillar-agent-mobile',
     ...headers,
   };
 
   if (token) reqHeaders['Authorization'] = `Bearer ${token}`;
 
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
+  return fetch(`${BASE_URL}${endpoint}`, {
     method,
     headers: reqHeaders,
     body: body ? JSON.stringify(body) : undefined,
   });
+
+}
+
+export async function apiRequest<T = unknown>(endpoint: string, options: ApiOptions = {}): Promise<T> {
+  let response = await performRequest(endpoint, options, await storage.getToken());
+  if (response.status === 401 && endpoint !== '/api/auth/refresh' && endpoint !== '/api/auth/login') {
+    try {
+      const accessToken = await refreshAccessToken();
+      response = await performRequest(endpoint, options, accessToken);
+    } catch {
+      await storage.clear();
+      throw new ApiError(401, 'Your session has expired. Please sign in again.');
+    }
+  }
 
   const json = await response.json().catch(() => ({}));
 
@@ -68,6 +110,23 @@ export async function apiRequest<T = unknown>(endpoint: string, options: ApiOpti
   }
 
   return json as T;
+}
+
+export async function revokeCurrentDeviceSession(): Promise<void> {
+  const [accessToken, refreshToken] = await Promise.all([
+    storage.getToken(),
+    storage.getRefreshToken(),
+  ]);
+  if (!accessToken) return;
+  await fetch(`${BASE_URL}/api/auth/logout`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${accessToken}`,
+      'x-app-source': 'nillar-agent-mobile',
+    },
+    body: JSON.stringify({ refreshToken }),
+  }).catch(() => {});
 }
 
 export const api = {

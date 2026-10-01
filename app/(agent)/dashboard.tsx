@@ -610,7 +610,6 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   emptyTxt: { fontSize: FontSize.sm, color: Colors.textMuted },
-});
   environmentBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -630,3 +629,4 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.bold,
     letterSpacing: 0.35,
   },
+});

@@ -167,7 +167,7 @@ export default function RegisterScreen() {
     setLoading(true);
     try {
       const res = await api.post<{
-        token: string; accessToken: string; user: { id: string };
+        token: string; accessToken: string; refreshToken: string; user: { id: string };
         requiresPasswordSetup: boolean;
       }>('/api/auth/verify-otp', {
         phone: form.phone.trim(),
@@ -181,7 +181,7 @@ export default function RegisterScreen() {
       const token = res.accessToken || res.token;
       const userId = res.user?.id;
 
-      await storage.setToken(token);
+      await storage.setTokens(token, res.refreshToken);
       setTempUserId(userId);
 
       if (res.requiresPasswordSetup) {

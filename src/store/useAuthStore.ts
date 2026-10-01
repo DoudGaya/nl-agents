@@ -221,7 +221,7 @@
 
 
 import { create } from 'zustand';
-import { api } from '../lib/api';
+import { api, revokeCurrentDeviceSession } from '../lib/api';
 import { storage } from '../lib/storage';
 
 export interface AgentProfile {
@@ -297,10 +297,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (email: string, password: string) => {
     set({ isLoading: true });
     try {
-      const res = await api.post<{ token: string; accessToken: string; user: AuthUser }>('/api/auth/login', { identifier: email, password });
+      const res = await api.post<{ token: string; accessToken: string; refreshToken: string; user: AuthUser }>('/api/auth/login', { identifier: email, password });
       const token = res.accessToken || res.token;
       const user = res.user;
-      await Promise.all([storage.setToken(token), storage.setUser(user)]);
+      await Promise.all([storage.setTokens(token, res.refreshToken), storage.setUser(user)]);
       set({ token, user, isLoading: false, isAuthenticated: true });
       // Load agent profile in background — doesn't block the login redirect
       get().refreshProfile().catch(() => {});
@@ -311,6 +311,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
  
   logout: async () => {
+    await revokeCurrentDeviceSession();
     await storage.clear();
     set({ user: null, token: null, isAuthenticated: false });
   },

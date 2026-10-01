@@ -1,11 +1,12 @@
 import React from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, Image,
-  StatusBar,
+  StatusBar, Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
+import { environment } from '../../src/config/environment';
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -31,7 +32,7 @@ export default function WelcomeScreen() {
             </View>
           </View>
           <Text style={styles.subtitle}>
-            Join Nigeria's leading agent network. Onboard customers, process transactions, and grow your monthly commissions effortlessly.
+            Join Nillar's field network. Onboard and support customers, complete assigned tasks, share verified referrals, and earn approved commissions.
           </Text>
         </View>
 
@@ -55,9 +56,17 @@ export default function WelcomeScreen() {
 
           <Text style={styles.terms}>
             By continuing, you agree to Nillar's{' '}
-            <Text style={styles.termsLink}>Terms of Service</Text>
+            <Text
+              style={styles.termsLink}
+              accessibilityRole="link"
+              onPress={() => Linking.openURL(`${environment.webAppBaseUrl}/terms`)}
+            >Terms of Service</Text>
             {' '}and{' '}
-            <Text style={styles.termsLink}>Privacy Policy</Text>
+            <Text
+              style={styles.termsLink}
+              accessibilityRole="link"
+              onPress={() => Linking.openURL(`${environment.webAppBaseUrl}/privacy`)}
+            >Privacy Policy</Text>
           </Text>
         </View>
       </View>
