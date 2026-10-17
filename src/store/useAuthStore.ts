@@ -272,7 +272,7 @@ interface AuthState {
   isAuthenticated: boolean;
  
   hydrate: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, totpCode?: string) => Promise<{ requiresTwoFactor?: boolean; success?: boolean }>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   setUser: (user: AuthUser) => void;
@@ -294,16 +294,44 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
  
-  login: async (email: string, password: string) => {
+  login: async (email: string, password: string, totpCode?: string) => {
     set({ isLoading: true });
     try {
-      const res = await api.post<{ token: string; accessToken: string; refreshToken: string; user: AuthUser }>('/api/auth/login', { identifier: email, password });
+      const res = await api.post<{
+        success?: boolean;
+        requiresTwoFactor?: boolean;
+        token?: string;
+        accessToken?: string;
+        refreshToken?: string;
+        user?: AuthUser;
+        message?: string;
+        error?: string;
+      }>('/api/auth/login', {
+        identifier: email,
+        password,
+        ...(totpCode ? { totpCode } : {}),
+      });
+
+      if (res.requiresTwoFactor) {
+        set({ isLoading: false });
+        return { requiresTwoFactor: true };
+      }
+
       const token = res.accessToken || res.token;
       const user = res.user;
-      await Promise.all([storage.setTokens(token, res.refreshToken), storage.setUser(user)]);
+
+      if (!token || !user) {
+        throw new Error(res.message || res.error || 'Login failed. Please check your credentials.');
+      }
+
+      await Promise.all([
+        storage.setTokens(token, res.refreshToken),
+        storage.setUser(user),
+      ]);
       set({ token, user, isLoading: false, isAuthenticated: true });
       // Load agent profile in background — doesn't block the login redirect
       get().refreshProfile().catch(() => {});
+      return { success: true };
     } catch (err) {
       set({ isLoading: false });
       throw err;

@@ -9,6 +9,7 @@ const secureOptions: SecureStore.SecureStoreOptions = {
 
 export const storage = {
   async setToken(token: string) {
+    if (typeof token !== 'string' || !token) return;
     await SecureStore.setItemAsync(TOKEN_KEY, token, secureOptions);
   },
   async getToken(): Promise<string | null> {
@@ -18,6 +19,7 @@ export const storage = {
     await SecureStore.deleteItemAsync(TOKEN_KEY);
   },
   async setRefreshToken(token: string) {
+    if (typeof token !== 'string' || !token) return;
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token, secureOptions);
   },
   async getRefreshToken(): Promise<string | null> {
@@ -26,13 +28,18 @@ export const storage = {
   async removeRefreshToken() {
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
   },
-  async setTokens(accessToken: string, refreshToken: string) {
-    await Promise.all([
-      SecureStore.setItemAsync(TOKEN_KEY, accessToken, secureOptions),
-      SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken, secureOptions),
-    ]);
+  async setTokens(accessToken?: string | null, refreshToken?: string | null) {
+    const ops: Promise<void>[] = [];
+    if (typeof accessToken === 'string' && accessToken.trim()) {
+      ops.push(SecureStore.setItemAsync(TOKEN_KEY, accessToken, secureOptions));
+    }
+    if (typeof refreshToken === 'string' && refreshToken.trim()) {
+      ops.push(SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken, secureOptions));
+    }
+    await Promise.all(ops);
   },
   async setUser(user: unknown) {
+    if (user === null || user === undefined) return;
     await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user), secureOptions);
   },
   async getUser<T = unknown>(): Promise<T | null> {
