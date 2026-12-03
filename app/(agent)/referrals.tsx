@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, Image, Clipboard, Alert, Share
+  View, StyleSheet, ScrollView, TouchableOpacity,
+  ActivityIndicator, Image, Alert, Share
 } from 'react-native';
+import { BrandText as Text } from '../../src/components/BrandText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { copyText } from '../../src/lib/clipboard';
 import { api } from '../../src/lib/api';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
 
@@ -80,9 +82,12 @@ export default function ReferralsScreen() {
     loadData();
   }, []);
 
-  function copyToClipboard(text: string, label: string) {
-    Clipboard.setString(text);
-    Alert.alert('Copied!', `${label} copied to clipboard.`);
+  async function copyToClipboard(text: string, label: string) {
+    if (await copyText(text)) {
+      Alert.alert('Copied!', `${label} copied to clipboard.`);
+    } else {
+      Alert.alert('Copy another way', 'Touch and hold your referral code to copy it, or tap Share to send your referral link.');
+    }
   }
 
   async function shareReferral() {
@@ -123,7 +128,7 @@ export default function ReferralsScreen() {
           <View style={styles.shareRow}>
             <View style={styles.codeBox}>
               <Text style={styles.codeLabel}>REFERRAL CODE</Text>
-              <Text style={styles.codeText}>{referralCode}</Text>
+              <Text selectable style={styles.codeText}>{referralCode}</Text>
             </View>
             <TouchableOpacity style={styles.iconBtn} onPress={() => copyToClipboard(referralCode, 'Referral code')}>
               <Ionicons name="copy-outline" size={20} color={Colors.primary} />

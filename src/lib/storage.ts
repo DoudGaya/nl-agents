@@ -1,9 +1,10 @@
-import * as SecureStore from 'expo-secure-store';
+import { secureValues as SecureStore } from './secure-values';
+import type { SecureStoreOptions } from 'expo-secure-store';
 
 const TOKEN_KEY = 'nillar_agent_token';
 const REFRESH_TOKEN_KEY = 'nillar_agent_refresh_token';
 const USER_KEY = 'nillar_agent_user';
-const secureOptions: SecureStore.SecureStoreOptions = {
+const secureOptions: SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 

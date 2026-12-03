@@ -1,232 +1,159 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useState } from 'react';
+import { Alert, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { AgentQRCode } from '../../src/components/AgentQRCode';
-import { CommissionTierBadge } from '../../src/components/CommissionTierBadge';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
-
+import {
+  Button,
+  Copy,
+  Heading,
+  Panel,
+  Row,
+  Screen,
+  ui,
+} from '../../src/components/Workspace';
+import { Colors } from '../../src/theme';
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout } = useAuthStore();
+  const [showCode, setShowCode] = useState(false);
+  const [busy, setBusy] = useState(false);
   const agent = user?.agentProfile;
-
-  function confirmLogout() {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: async () => { await logout(); } },
-    ]);
+  function signOut() {
+    Alert.alert(
+      'Sign out of Nillar Agent?',
+      'You can sign in again when you’re ready.',
+      [
+        { text: 'Stay signed in', style: 'cancel' },
+        {
+          text: 'Sign out',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              await logout();
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ],
+    );
   }
-
-  if (!agent) return null;
-
-  const TIER_NEXT: Record<string, { next: string; target: string } | null> = {
-    BRONZE: { next: 'Silver', target: '₦500k monthly volume' },
-    SILVER: { next: 'Gold', target: '₦2M monthly volume' },
-    GOLD: null,
-  };
-  const nextTier = TIER_NEXT[agent.tier];
-  const kycSubmitted = ['IN_PROGRESS', 'REVIEW_REQUIRED', 'VERIFIED'].includes(agent.kycStatus);
-
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        
-        {/* Profile header */}
-        <View style={styles.profileHeader}>
-          <View style={[styles.avatar, Shadow.sm]}>
-            <Text style={styles.avatarTxt}>
-              {user ? (user.firstName[0] + user.lastName[0]).toUpperCase() : 'AG'}
-            </Text>
-          </View>
-          <Text style={styles.name}>{user?.firstName} {user?.lastName}</Text>
-          <Text style={styles.email}>{user?.email}</Text>
-          <View style={styles.statusRow}>
-            <CommissionTierBadge tier={agent.tier as 'BRONZE' | 'SILVER' | 'GOLD'} />
-            <View style={[
-              styles.statusBadge, 
-              agent.status === 'APPROVED' ? styles.statusApproved : styles.statusPending
-            ]}>
-              <Text style={[
-                styles.statusBadgeTxt,
-                agent.status === 'APPROVED' ? { color: Colors.success } : { color: Colors.warning }
-              ]}>
-                {agent.status}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* KYC Status Warning Banner */}
-        {agent.status !== 'APPROVED' && (
-          <TouchableOpacity 
-            style={[
-              styles.kycBanner, 
-              kycSubmitted ? styles.kycBannerPendingReview : styles.kycBannerActionRequired,
-              Shadow.sm
-            ]} 
-            onPress={() => router.push('/(auth)/kyc')}
+    <Screen>
+      <Heading
+        eyebrow="NILLAR / AGENT"
+        title="Your account"
+        subtitle="The essentials, all in one place."
+      />
+      <Panel>
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+          <View
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 26,
+              backgroundColor: Colors.surfaceAlt,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
-            <Ionicons 
-              name={kycSubmitted ? "time-outline" : "warning-outline"} 
-              size={20} 
-              color={kycSubmitted ? Colors.info : Colors.warning} 
-            />
-            <Text style={styles.kycBannerTxt}>
-              {kycSubmitted
-                ? `Identity verification status: ${agent.kycStatus.replace(/_/g, ' ').toLowerCase()}. We will notify you when Agent Operations completes review.`
-                : 'Identity verification is incomplete. Submit NIN or BVN verification to continue your application.'}
-            </Text>
-            <Ionicons 
-              name="chevron-forward" 
-              size={16} 
-              color={kycSubmitted ? Colors.info : Colors.warning} 
-            />
-          </TouchableOpacity>
-        )}
-
-        {/* QR code */}
-        <View style={[styles.card, Shadow.sm]}>
-          <Text style={styles.cardTitle}>Your Agent QR Code</Text>
-          <AgentQRCode agentCode={agent.agentCode} agentName={`${user?.firstName} ${user?.lastName}`} />
-        </View>
-
-        {/* Stats */}
-        <View style={[styles.card, Shadow.sm]}>
-          <Text style={styles.cardTitle}>Performance</Text>
-          <View style={styles.statsGrid}>
-            {[
-              { label: 'Total Earned', value: '₦' + ((agent.totalEarnings ?? 0)).toLocaleString() },
-              { label: 'Monthly Volume', value: '₦' + ((agent.monthlyVolume ?? 0) / 1000).toFixed(0) + 'k' },
-              { label: 'Customers', value: String(agent.totalUsers ?? 0) },
-              { label: 'Agent Code', value: agent.agentCode },
-            ].map(({ label, value }) => (
-              <View key={label} style={styles.stat}>
-                <Text style={styles.statVal}>{value}</Text>
-                <Text style={styles.statLabel}>{label}</Text>
-              </View>
-            ))}
+            <Copy style={ui.sectionTitle}>
+              {[user?.firstName?.[0], user?.lastName?.[0]]
+                .filter(Boolean)
+                .join('')
+                .toUpperCase()}
+            </Copy>
           </View>
-          {nextTier && (
-            <View style={styles.tierProgress}>
-              <MaterialIcons name="trending-up" size={14} color={Colors.primary} style={{ marginRight: 6 }} />
-              <Text style={styles.tierHint}>
-                Reach {nextTier.target} to unlock <Text style={{ fontWeight: FontWeight.bold, color: Colors.primary }}>{nextTier.next}</Text> tier
-              </Text>
-            </View>
+          <View style={{ flex: 1 }}>
+            <Copy style={ui.sectionTitle}>
+              {user?.firstName} {user?.lastName}
+            </Copy>
+            <Copy style={ui.caption}>{user?.email}</Copy>
+          </View>
+        </View>
+        <Copy style={ui.caption}>
+          {agent?.agentCode || 'Application in progress'} ·{' '}
+          {agent?.tier?.toLowerCase()} agent · {agent?.status?.toLowerCase()}
+        </Copy>
+      </Panel>
+      <Panel>
+        <Copy style={ui.eyebrow}>YOUR WORK</Copy>
+        <Row
+          title="Earnings"
+          detail="Commission history and status"
+          icon="receipt-outline"
+          onPress={() => router.push('/(agent)/commissions')}
+        />
+        <Row
+          title="Commission wallet"
+          detail="Balance and wallet activity"
+          icon="wallet-outline"
+          onPress={() => router.push('/(agent)/wallet')}
+        />
+        <Row
+          title="Referral centre"
+          detail="Your shared referral links"
+          icon="link-outline"
+          onPress={() => router.push('/(agent)/referrals')}
+        />
+        {agent?.agentType === 'SUPER_AGENT' &&
+          agent.capabilities?.networkManagement && (
+            <Row
+              title="Agent network"
+              detail="Support the agents in your network"
+              icon="git-network-outline"
+              onPress={() => router.push('/(agent)/network')}
+            />
           )}
-        </View>
-
-        {/* Settings Links List */}
-        <View style={[styles.card, Shadow.sm]}>
-          <Text style={styles.cardTitle}>Agent Options</Text>
-          
-          <TouchableOpacity style={styles.action} onPress={() => router.push('/(agent)/referrals')}>
-            <View style={styles.actionLeft}>
-              <Ionicons name="people-outline" size={20} color={Colors.textSecondary} />
-              <Text style={styles.actionTxt}>Referral Center</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.action} onPress={() => router.push('/(agent)/notifications')}>
-            <View style={styles.actionLeft}>
-              <Ionicons name="notifications-outline" size={20} color={Colors.textSecondary} />
-              <Text style={styles.actionTxt}>Notification Center</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.action} onPress={() => router.push('/(agent)/support')}>
-            <View style={styles.actionLeft}>
-              <Ionicons name="help-circle-outline" size={20} color={Colors.textSecondary} />
-              <Text style={styles.actionTxt}>Support & FAQs</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.action} onPress={() => router.push('/(auth)/kyc')}>
-            <View style={styles.actionLeft}>
-              <Ionicons name="shield-checkmark-outline" size={20} color={Colors.textSecondary} />
-              <Text style={styles.actionTxt}>KYC Documents</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.action, styles.logoutAction]} onPress={confirmLogout}>
-            <View style={styles.actionLeft}>
-              <Ionicons name="log-out-outline" size={20} color={Colors.error} />
-              <Text style={[styles.actionTxt, { color: Colors.error }]}>Sign Out</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.error} />
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      </Panel>
+      <Panel>
+        <Copy style={ui.eyebrow}>ACCOUNT & HELP</Copy>
+        <Row
+          title="Your verification"
+          detail={
+            'Identity status: ' +
+            (agent?.kycStatus || 'not started').toLowerCase().replace(/_/g, ' ')
+          }
+          icon="shield-checkmark-outline"
+          onPress={() => router.push('/(auth)/kyc')}
+        />
+        <Row
+          title="Notifications"
+          icon="notifications-outline"
+          onPress={() => router.push('/(agent)/notifications')}
+        />
+        <Row
+          title="Support"
+          detail="Ask a question or report a problem"
+          icon="help-circle-outline"
+          onPress={() => router.push('/(agent)/support')}
+        />
+      </Panel>
+      <Button
+        secondary
+        label={showCode ? 'Hide agent QR code' : 'Show agent QR code'}
+        icon="qr-code-outline"
+        onPress={() => setShowCode(!showCode)}
+      />
+      {showCode && agent && (
+        <Panel>
+          <AgentQRCode
+            agentCode={agent.agentCode}
+            agentName={[user?.firstName, user?.lastName]
+              .filter(Boolean)
+              .join(' ')}
+          />
+        </Panel>
+      )}
+      <Button
+        secondary
+        label="Sign out"
+        icon="log-out-outline"
+        busy={busy}
+        onPress={signOut}
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.lg, paddingBottom: Spacing.xxxl, gap: Spacing.lg },
-  profileHeader: { alignItems: 'center', paddingVertical: Spacing.xl, gap: Spacing.xs },
-  avatar: { 
-    width: 80, 
-    height: 80, 
-    borderRadius: 40, 
-    backgroundColor: Colors.accent, 
-    justifyContent: 'center', 
-    alignItems: 'center', 
-    marginBottom: Spacing.xs 
-  },
-  avatarTxt: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, color: '#FFFFFF' },
-  name: { fontSize: FontSize.xl, fontWeight: FontWeight.bold, color: Colors.text },
-  email: { fontSize: FontSize.sm, color: Colors.textSecondary },
-  statusRow: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center', marginTop: Spacing.xs },
-  statusBadge: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 3,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  statusApproved: { backgroundColor: Colors.successLight, borderColor: `${Colors.success}33` },
-  statusPending: { backgroundColor: Colors.warningLight, borderColor: `${Colors.warning}33` },
-  statusBadgeTxt: { fontSize: 10, fontWeight: FontWeight.bold, textTransform: 'uppercase' },
-
-  // KYC warning banner
-  kycBanner: {
-    flexDirection: 'row',
-    borderWidth: 1.5,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    alignItems: 'center',
-    gap: Spacing.md,
-  },
-  kycBannerPendingReview: {
-    backgroundColor: Colors.infoLight,
-    borderColor: Colors.info,
-  },
-  kycBannerActionRequired: {
-    backgroundColor: Colors.warningLight,
-    borderColor: Colors.warning,
-  },
-  kycBannerTxt: { flex: 1, fontSize: FontSize.xs, color: Colors.textSecondary, lineHeight: 16 },
-
-  card: { backgroundColor: Colors.card, borderRadius: Radius.xxl, padding: Spacing.lg, borderWidth: 1.5, borderColor: Colors.border },
-  cardTitle: { fontSize: FontSize.md, fontWeight: FontWeight.bold, color: Colors.text, marginBottom: Spacing.lg },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
-  stat: { flex: 1, minWidth: '45%', backgroundColor: Colors.surface, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
-  statVal: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.text },
-  statLabel: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
-  tierProgress: { marginTop: Spacing.md, backgroundColor: Colors.accentLight, borderRadius: Radius.md, padding: Spacing.md, flexDirection: 'row', alignItems: 'center' },
-  tierHint: { fontSize: FontSize.xs, color: Colors.textSecondary, flex: 1 },
-  
-  // Actions List layout
-  action: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
-  actionLeft: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  logoutAction: { borderBottomWidth: 0 },
-  actionTxt: { fontSize: FontSize.sm + 1, fontWeight: FontWeight.semiBold, color: Colors.text },
-});

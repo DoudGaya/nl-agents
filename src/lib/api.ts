@@ -86,6 +86,8 @@ export async function apiRequest<T = unknown>(endpoint: string, options: ApiOpti
       response = await performRequest(endpoint, options, accessToken);
     } catch {
       await storage.clear();
+      const { useAuthStore } = await import('../store/useAuthStore');
+      useAuthStore.setState({ user: null, token: null, isAuthenticated: false });
       throw new ApiError(401, 'Your session has expired. Please sign in again.');
     }
   }
@@ -94,11 +96,7 @@ export async function apiRequest<T = unknown>(endpoint: string, options: ApiOpti
 
   if (!response.ok) {
     const errorMsg = getErrorMessage(json);
-    const isAuthError = response.status === 401 || 
-      errorMsg === 'Invalid token' || 
-      errorMsg === 'Authorization header required' ||
-      errorMsg.toLowerCase().includes('token') ||
-      errorMsg.toLowerCase().includes('authorization');
+    const isAuthError = response.status === 401;
 
     if (isAuthError) {
       storage.clear().catch(() => {});

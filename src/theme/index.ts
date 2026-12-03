@@ -1,29 +1,29 @@
 export const Colors = {
   // Nillar Brand & Accent (Aligned with NillarPay black branding)
-  primary: '#000000', // Pure black premium primary
+  primary: '#1F1F1D',
   primaryFg: '#FFFFFF',
-  accent: '#1F2937', // Sleek slate accent
+  accent: '#343430',
   accentLight: 'rgba(0, 0, 0, 0.05)',
   
   // Status Colors (WCAG AA Compliant)
-  success: '#10B981', // Emerald success
+  success: '#2E7D4F',
   successLight: 'rgba(16, 185, 129, 0.08)',
-  warning: '#F59E0B', // Amber warning
+  warning: '#98651D',
   warningLight: 'rgba(245, 158, 11, 0.08)',
-  error: '#EF4444', // Red error
+  error: '#B23A32',
   errorLight: 'rgba(239, 68, 68, 0.08)',
   info: '#4B5563', // Muted info gray matching the-app
   infoLight: 'rgba(75, 85, 99, 0.08)',
 
   // Light Mode Colors
-  background: '#FFFFFF', // High-contrast pure white
-  surface: '#F8F9FA',
-  surfaceAlt: '#F3F4F6',
-  border: '#E5E7EB',
+  background: '#F6F5F1',
+  surface: '#FFFFFF',
+  surfaceAlt: '#EEEDE8',
+  border: '#E6E4DE',
   borderLight: '#F3F4F6',
-  text: '#1A1A1A', // Zinc-900
-  textSecondary: '#6B7280', // Zinc-500
-  textMuted: '#9CA3AF', // Zinc-400
+  text: '#1F1F1D',
+  textSecondary: '#64635F',
+  textMuted: '#73726D',
   card: '#FFFFFF',
 
   // Dark Mode Colors
@@ -106,5 +106,3 @@ export const Shadow = {
     elevation: 8,
   },
 };
-
-

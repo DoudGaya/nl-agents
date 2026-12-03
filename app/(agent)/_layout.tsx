@@ -9,7 +9,6 @@ export default function AgentLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isAuthenticated, isHydrated, refreshProfile } = useAuthStore();
-  const isSuperAgent = user?.agentProfile?.agentType === 'SUPER_AGENT';
   const agent = user?.agentProfile;
 
   useEffect(() => {
@@ -49,35 +48,38 @@ export default function AgentLayout() {
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textMuted,
         tabBarStyle: {
-          backgroundColor: Colors.background,
+          backgroundColor: Colors.card,
           borderTopWidth: 1,
           borderTopColor: Colors.border,
-          height: Platform.OS === 'ios' ? 88 : 64,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
+          height: Platform.OS === 'ios' ? 88 : 72,
+          paddingBottom: Platform.OS === 'ios' ? 24 : 12,
           paddingTop: 8,
         },
         tabBarLabelStyle: {
           fontSize: FontSize.xs,
           fontWeight: FontWeight.medium,
+          fontFamily: 'InstrumentSans',
         },
       }}
     >
-      <Tabs.Screen name="dashboard" options={{ title: 'Dashboard', tabBarIcon: ({ color, size }) => <Ionicons name="grid-outline" size={size} color={color} /> }} />
-      <Tabs.Screen name="onboard-user" options={{ title: 'Onboard', tabBarIcon: ({ color, size }) => <Ionicons name="person-add-outline" size={size} color={color} /> }} />
-      <Tabs.Screen name="commissions" options={{ title: 'Earnings', tabBarIcon: ({ color, size }) => <Ionicons name="wallet-outline" size={size} color={color} /> }} />
-      <Tabs.Screen name="users" options={{ title: 'Users', tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" size={size} color={color} /> }} />
-      <Tabs.Screen name="network" options={{ title: 'Network', href: isSuperAgent ? undefined : null, tabBarIcon: ({ color, size }) => <Ionicons name="git-network-outline" size={size} color={color} /> }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color, size }) => <Ionicons name="person-circle-outline" size={size} color={color} /> }} />
+      <Tabs.Screen name="dashboard" options={{ title: 'Home', tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} /> }} />
+      <Tabs.Screen name="users" options={{ title: 'Customers', tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" size={size} color={color} /> }} />
+      <Tabs.Screen name="tasks" options={{ title: 'Tasks', tabBarIcon: ({ color, size }) => <Ionicons name="checkmark-done-outline" size={size} color={color} /> }} />
+      <Tabs.Screen name="profile" options={{ title: 'Account', tabBarIcon: ({ color, size }) => <Ionicons name="person-circle-outline" size={size} color={color} /> }} />
+      <Tabs.Screen name="onboard-user" options={{ href: null }} />
+      <Tabs.Screen name="customer" options={{ href: null }} />
+      <Tabs.Screen name="commissions" options={{ href: null }} />
+      <Tabs.Screen name="network" options={{ href: null }} />
       <Tabs.Screen name="pending" options={{ href: null }} />
       <Tabs.Screen name="suspended" options={{ href: null }} />
       <Tabs.Screen name="wallet" options={{ href: null }} />
       <Tabs.Screen name="leads" options={{ href: null }} />
-      <Tabs.Screen name="tasks" options={{ href: null }} />
       <Tabs.Screen name="airtime" options={{ href: null }} />
       <Tabs.Screen name="data" options={{ href: null }} />
       <Tabs.Screen name="bills" options={{ href: null }} />

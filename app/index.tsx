@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { View, Text, ActivityIndicator, Animated, StyleSheet, Image } from 'react-native';
+import { View, ActivityIndicator, Animated, StyleSheet, Image } from 'react-native';
+import { BrandText as Text } from '../src/components/BrandText';
 import { Redirect } from 'expo-router';
 import { useAuthStore } from '../src/store/useAuthStore';
 import { Colors, FontSize, FontWeight, Spacing } from '../src/theme';
@@ -72,4 +73,3 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl,
   },
 });
-

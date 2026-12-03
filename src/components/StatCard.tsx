@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { BrandText as Text } from './BrandText';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../theme';
 
 interface Props {

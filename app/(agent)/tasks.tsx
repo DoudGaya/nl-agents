@@ -1,113 +1,229 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, Alert, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { api, ApiError } from '../../src/lib/api';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
-
-interface AgentTask {
+import React, { useCallback, useRef, useState } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { api } from '../../src/lib/api';
+import {
+  Button,
+  Copy,
+  Heading,
+  Message,
+  Panel,
+  Screen,
+  ui,
+} from '../../src/components/Workspace';
+import { Colors } from '../../src/theme';
+interface Task {
   id: string;
   title: string;
   description: string | null;
-  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
-  status: 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  priority: string;
+  status: string;
   dueAt: string | null;
-  createdAt: string;
 }
-
 export default function TasksScreen() {
-  const router = useRouter();
-  const [tasks, setTasks] = useState<AgentTask[]>([]);
+  const [status, setStatus] = useState('OPEN');
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [acting, setActing] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await api.get<{ data: { data: AgentTask[] } }>('/api/agent/tasks?limit=100');
-      setTasks(response.data.data);
-    } catch (error) {
-      Alert.alert('Unable to load tasks', error instanceof ApiError ? error.message : 'Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  async function updateTask(task: AgentTask, status: 'IN_PROGRESS' | 'COMPLETED') {
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const load = useCallback(
+    async (next = 1) => {
+      const version = next === 1 ? ++generation.current : generation.current;
+      if (next > 1 && busy.current) return;
+      busy.current = true;
+      setLoading(true);
+      setError('');
+      try {
+        const data = (
+          await api.get<{
+            data: { data: Task[]; pagination: { hasMore: boolean } };
+          }>('/api/agent/tasks?limit=20&page=' + next + '&status=' + status)
+        ).data;
+        if (generation.current !== version) return;
+        setTasks((old) =>
+          next === 1
+            ? data.data
+            : [
+                ...old,
+                ...data.data.filter((t) => !old.some((o) => o.id === t.id)),
+              ],
+        );
+        setPage(next);
+        setMore(data.pagination.hasMore);
+      } catch (e) {
+        if (generation.current === version)
+          setError(e instanceof Error ? e.message : 'Please try again.');
+      } finally {
+        if (generation.current === version) {
+          setLoading(false);
+          busy.current = false;
+        }
+      }
+    },
+    [status],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      setTasks([]);
+      setSelected(null);
+      void load();
+      return () => {
+        generation.current++;
+        busy.current = false;
+      };
+    }, [load]),
+  );
+  async function update(task: Task, next: 'IN_PROGRESS' | 'COMPLETED') {
     setActing(task.id);
+    setError('');
     try {
-      await api.patch(`/api/agent/tasks/${task.id}`, {
-        status,
-        ...(status === 'COMPLETED' ? {
-          completionEvidence: {
-            channel: 'NILLAR_AGENT_MOBILE',
-            recordedAt: new Date().toISOString(),
-          },
-        } : {}),
+      await api.patch('/api/agent/tasks/' + task.id, {
+        status: next,
+        ...(next === 'COMPLETED'
+          ? {
+              completionEvidence: {
+                channel: 'NILLAR_AGENT_MOBILE',
+                note: note.trim(),
+                recordedAt: new Date().toISOString(),
+              },
+            }
+          : {}),
       });
+      setSelected(null);
+      setNote('');
       await load();
-    } catch (error) {
-      Alert.alert('Task update failed', error instanceof ApiError ? error.message : 'Please try again.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
       setActing(null);
     }
   }
-
-  function completeTask(task: AgentTask) {
-    Alert.alert('Complete task', 'Confirm that this field task has been completed?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Complete', onPress: () => updateTask(task, 'COMPLETED') },
-    ]);
-  }
-
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}><Ionicons name="arrow-back" size={24} color={Colors.text} /></TouchableOpacity>
-        <Text style={styles.title}>Field Tasks</Text>
-        <TouchableOpacity onPress={load}><Ionicons name="refresh" size={22} color={Colors.primary} /></TouchableOpacity>
-      </View>
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={Colors.primary} />}>
-        {tasks.length === 0 && !loading ? (
-          <View style={styles.empty}><Ionicons name="checkmark-done-outline" size={42} color={Colors.textMuted} /><Text style={styles.emptyTitle}>No assigned tasks</Text><Text style={styles.emptyCopy}>New field assignments from Agent Operations will appear here.</Text></View>
-        ) : tasks.map(task => (
-          <View key={task.id} style={[styles.card, Shadow.sm]}>
-            <View style={styles.cardHeader}>
-              <View style={{ flex: 1 }}><Text style={styles.taskTitle}>{task.title}</Text><Text style={styles.description}>{task.description || 'No additional instructions.'}</Text></View>
-              <View style={[styles.priority, task.priority === 'URGENT' && styles.urgent]}><Text style={[styles.priorityText, task.priority === 'URGENT' && styles.urgentText]}>{task.priority}</Text></View>
-            </View>
-            <View style={styles.metaRow}><Text style={styles.status}>{task.status.replace(/_/g, ' ')}</Text><Text style={styles.meta}>{task.dueAt ? `Due ${new Date(task.dueAt).toLocaleString()}` : 'No deadline'}</Text></View>
-            {task.status === 'OPEN' && <TouchableOpacity style={styles.primaryButton} disabled={acting === task.id} onPress={() => updateTask(task, 'IN_PROGRESS')}>{acting === task.id ? <ActivityIndicator color={Colors.primaryFg} /> : <Text style={styles.primaryText}>Start Task</Text>}</TouchableOpacity>}
-            {task.status === 'IN_PROGRESS' && <TouchableOpacity style={styles.primaryButton} disabled={acting === task.id} onPress={() => completeTask(task)}>{acting === task.id ? <ActivityIndicator color={Colors.primaryFg} /> : <Text style={styles.primaryText}>Mark Completed</Text>}</TouchableOpacity>}
-          </View>
+    <Screen refreshing={loading} onRefresh={() => load()}>
+      <Heading
+        eyebrow="ONE THING AT A TIME"
+        title="Your tasks"
+        subtitle="A clear plan for your next visit or follow-up."
+      />
+      <View style={{ flexDirection: 'row', gap: 7, flexWrap: 'wrap' }}>
+        {[
+          ['OPEN', 'To do'],
+          ['IN_PROGRESS', 'In progress'],
+          ['COMPLETED', 'Done'],
+        ].map(([value, title]) => (
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityState={{ selected: status === value }}
+            key={value}
+            onPress={() => setStatus(value)}
+            style={[ui.chip, status === value && ui.selectedChip]}
+          >
+            <Copy style={{ color: status === value ? '#FFF' : Colors.text }}>
+              {title}
+            </Copy>
+          </Pressable>
         ))}
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+      {error && (
+        <Message
+          title="Task update unavailable"
+          detail={error}
+          retry={() => load()}
+        />
+      )}
+      {!loading && !tasks.length && !error && (
+        <Message
+          title={
+            status === 'COMPLETED'
+              ? 'Completed tasks will appear here'
+              : 'You’re all caught up here'
+          }
+          detail="New assignments from Agent Operations will appear in To do."
+        />
+      )}
+      {tasks.map((task) => (
+        <Panel key={task.id}>
+          <View style={ui.between}>
+            <Copy
+              style={[
+                ui.eyebrow,
+                ['HIGH', 'URGENT'].includes(task.priority) && {
+                  color: Colors.warning,
+                },
+              ]}
+            >
+              {task.priority === 'NORMAL'
+                ? 'ASSIGNMENT'
+                : task.priority + ' PRIORITY'}
+            </Copy>
+            <Copy style={ui.caption}>
+              {task.dueAt
+                ? new Date(task.dueAt).toLocaleDateString()
+                : 'No deadline'}
+            </Copy>
+          </View>
+          <Copy style={ui.sectionTitle}>{task.title}</Copy>
+          <Copy style={ui.muted}>
+            {task.description || 'No extra instructions.'}
+          </Copy>
+          {task.status === 'OPEN' && (
+            <Button
+              secondary
+              label="Start task"
+              busy={acting === task.id}
+              onPress={() => update(task, 'IN_PROGRESS')}
+            />
+          )}
+          {task.status === 'IN_PROGRESS' &&
+            (selected === task.id ? (
+              <>
+                <TextInput
+                  accessibilityLabel="Task completion note"
+                  value={note}
+                  onChangeText={setNote}
+                  style={[ui.input, { minHeight: 100 }]}
+                  multiline
+                  maxLength={500}
+                  placeholder="What did you complete? (optional)"
+                  placeholderTextColor={Colors.textMuted}
+                />
+                <Button
+                  label="Confirm completed"
+                  busy={acting === task.id}
+                  onPress={() => update(task, 'COMPLETED')}
+                />
+                <Button
+                  secondary
+                  label="Keep working"
+                  disabled={!!acting}
+                  onPress={() => setSelected(null)}
+                />
+              </>
+            ) : (
+              <Button
+                label="Finish task"
+                onPress={() => {
+                  setSelected(task.id);
+                  setNote('');
+                }}
+              />
+            ))}
+        </Panel>
+      ))}
+      {more && (
+        <Button
+          secondary
+          label="Load more tasks"
+          busy={loading}
+          onPress={() => load(page + 1)}
+        />
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.lg, borderBottomWidth: 1, borderColor: Colors.border },
-  title: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.text },
-  content: { padding: Spacing.lg, gap: Spacing.md, paddingBottom: Spacing.xxxl },
-  card: { backgroundColor: Colors.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.border, padding: Spacing.lg, gap: Spacing.md },
-  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md },
-  taskTitle: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.text },
-  description: { fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 19, marginTop: 4 },
-  priority: { borderRadius: Radius.full, backgroundColor: Colors.accentLight, paddingHorizontal: Spacing.sm, paddingVertical: 4 },
-  priorityText: { fontSize: 10, color: Colors.primary, fontWeight: FontWeight.bold },
-  urgent: { backgroundColor: Colors.errorLight },
-  urgentText: { color: Colors.error },
-  metaRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm },
-  status: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, color: Colors.success },
-  meta: { flex: 1, textAlign: 'right', fontSize: FontSize.xs, color: Colors.textMuted },
-  primaryButton: { backgroundColor: Colors.primary, borderRadius: Radius.xl, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: Colors.primaryFg, fontSize: FontSize.sm, fontWeight: FontWeight.bold },
-  empty: { alignItems: 'center', paddingVertical: Spacing.xxxl, gap: Spacing.sm },
-  emptyTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.text },
-  emptyCopy: { fontSize: FontSize.sm, color: Colors.textSecondary, textAlign: 'center' },
-});

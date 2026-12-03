@@ -1,8 +1,8 @@
 export type AppEnvironment = 'development' | 'staging' | 'production';
 
 const configuredEnvironment = process.env.EXPO_PUBLIC_APP_ENV ?? 'development';
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL;
-const configuredWebAppUrl = process.env.EXPO_PUBLIC_APP_URL;
+const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_API_BASE_URL;
+const configuredWebAppUrl = process.env.EXPO_PUBLIC_APP_URL || process.env.EXPO_PUBLIC_WEB_URL;
 
 function isAppEnvironment(value: string): value is AppEnvironment {
   return value === 'development' || value === 'staging' || value === 'production';
@@ -48,7 +48,11 @@ if (!isAppEnvironment(configuredEnvironment)) {
   throw new Error(`[configuration] Unsupported EXPO_PUBLIC_APP_ENV: ${configuredEnvironment}`);
 }
 
-const apiUrl = parsePublicUrl('EXPO_PUBLIC_API_URL', configuredApiUrl);
+const apiUrl = parsePublicUrl(
+  'EXPO_PUBLIC_API_URL',
+  configuredApiUrl,
+  configuredEnvironment === 'development' ? 'http://192.168.100.11:5000' : undefined,
+);
 const webAppUrl = parsePublicUrl(
   'EXPO_PUBLIC_APP_URL',
   configuredWebAppUrl,

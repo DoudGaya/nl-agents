@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, ActivityIndicator, RefreshControl, Alert,
-} from 'react-native';
+  View, TextInput, TouchableOpacity, StyleSheet,
+  ScrollView, ActivityIndicator, RefreshControl, Alert} from 'react-native';
+import { BrandText as Text } from '../../src/components/BrandText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import { api, ApiError } from '../../src/lib/api';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
 import { CommissionItem } from '../../src/components/CommissionItem';
+import { Copy, Panel, ui } from '../../src/components/Workspace';
 
 interface Beneficiary {
   id: string;
@@ -31,6 +32,7 @@ interface WalletData {
   wallet: { balance: number; pendingBalance: number };
   withdrawals: Withdrawal[];
   beneficiaries: Beneficiary[];
+  ledgerEntries: Array<{ id: string; amount: number; direction: string; type: string; createdAt: string }>;
 }
 
 interface Bank { code: string; name: string }
@@ -42,6 +44,7 @@ export default function WalletScreen() {
   const [data, setData] = useState<WalletData | null>(null);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hidden, setHidden] = useState(false);
   const [bankSearch, setBankSearch] = useState('');
   const [selectedBank, setSelectedBank] = useState<Bank | null>(null);
   const [selectedBeneficiary, setSelectedBeneficiary] = useState<Beneficiary | null>(null);
@@ -155,7 +158,7 @@ export default function WalletScreen() {
           <Ionicons name="arrow-back" size={24} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.title}>Commission Wallet</Text>
-        <View style={{ width: 24 }} />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={hidden ? 'Show wallet balance' : 'Hide wallet balance'} onPress={() => setHidden(!hidden)} style={{ padding: 10 }}><Ionicons name={hidden ? 'eye-off-outline' : 'eye-outline'} size={21} color={Colors.text} /></TouchableOpacity>
       </View>
 
       <ScrollView
@@ -166,11 +169,11 @@ export default function WalletScreen() {
       >
         <View style={[styles.balanceCard, Shadow.md]}>
           <Text style={styles.balLabel}>Available Commission</Text>
-          <Text style={styles.balanceText}>₦{(data?.wallet.balance ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</Text>
+          <Text style={styles.balanceText}>{hidden ? '₦ •••••' : data ? `₦${data.wallet.balance.toLocaleString(undefined, { minimumFractionDigits: 2 })}` : '—'}</Text>
           {(data?.wallet.pendingBalance ?? 0) > 0 && (
             <View style={styles.pendingBadge}>
               <Ionicons name="time-outline" size={12} color={Colors.warning} />
-              <Text style={styles.pending}>₦{data!.wallet.pendingBalance.toLocaleString()} reserved</Text>
+              <Text style={styles.pending}>{hidden ? '••••' : `₦${data!.wallet.pendingBalance.toLocaleString()}`} pending</Text>
             </View>
           )}
         </View>
@@ -178,8 +181,8 @@ export default function WalletScreen() {
         {!payoutsEnabled ? (
           <View style={[styles.section, styles.disabledCard, Shadow.sm]}>
             <Ionicons name="shield-checkmark-outline" size={28} color={Colors.textSecondary} />
-            <Text style={styles.sectionTitle}>Commission payouts are not yet enabled</Text>
-            <Text style={styles.helpText}>Your earnings remain visible and protected. Nillar will enable verified-bank payouts only after the operational payout controls are activated.</Text>
+            <Text style={styles.sectionTitle}>Payouts are not available yet</Text>
+            <Text style={styles.helpText}>You can keep track of your earnings here. We’ll let you know when verified-bank payouts are available.</Text>
           </View>
         ) : (
           <View style={[styles.section, Shadow.sm]}>
@@ -280,6 +283,7 @@ export default function WalletScreen() {
             </View>
           </View>
         )}
+        <Panel><Copy style={ui.sectionTitle}>Wallet activity</Copy><Copy style={ui.caption}>Latest 50 entries</Copy>{data?.ledgerEntries?.length ? data.ledgerEntries.map(entry => <View key={entry.id} style={[ui.between, { borderTopWidth: 1, borderColor: Colors.border, paddingTop: 12 }]}><View style={{ flex: 1 }}><Copy>{entry.type?.toLowerCase().replace(/_/g, ' ') || 'Wallet entry'}</Copy><Copy style={ui.caption}>{new Date(entry.createdAt).toLocaleDateString()}</Copy></View><Copy style={ui.strong}>{hidden ? '••••' : `${entry.direction === 'DEBIT' ? '−' : '+'}₦${entry.amount.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}</Copy></View>) : <Copy style={ui.muted}>{loading ? 'Loading activity…' : 'Your wallet activity will appear here.'}</Copy>}</Panel>
       </ScrollView>
     </SafeAreaView>
   );
@@ -290,7 +294,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, borderBottomWidth: 1.5, borderColor: Colors.border, backgroundColor: Colors.surface },
   back: { padding: 4 },
   title: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.text },
-  content: { padding: Spacing.lg, gap: Spacing.lg, paddingBottom: Spacing.xxxl },
+  content: { padding: 20, gap: 24, paddingBottom: 36, maxWidth: 680, width: '100%', alignSelf: 'center' },
   balanceCard: { backgroundColor: Colors.accent, borderRadius: Radius.xxl, padding: Spacing.xl, alignItems: 'center', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.06)' },
   balLabel: { fontSize: FontSize.sm, color: 'rgba(255,255,255,0.6)', marginBottom: Spacing.xs, textTransform: 'uppercase', letterSpacing: 0.5 },
   balanceText: { fontSize: FontSize.xxxl + 2, fontWeight: FontWeight.extraBold, color: '#FFFFFF', letterSpacing: -0.5 },

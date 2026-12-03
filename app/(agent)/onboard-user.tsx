@@ -1,184 +1,330 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, ActivityIndicator, Share, Alert
+  Alert,
+  Linking,
+  Pressable,
+  Share,
+  TextInput,
+  View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { copyText } from '../../src/lib/clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/store/useAuthStore';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
-
+import { contactUrl, normalizePhone } from '../../src/lib/customer-progress';
+import { rememberContact } from '../../src/lib/follow-up-contacts';
+import {
+  Button,
+  Copy,
+  Heading,
+  Message,
+  Panel,
+  Screen,
+  ui,
+} from '../../src/components/Workspace';
+import { Colors } from '../../src/theme';
+type Result = {
+  exists: boolean;
+  lead: { id: string };
+  onboardingLink: string | null;
+};
 export default function OnboardUserScreen() {
-  const { user } = useAuthStore();
-  const [displayName, setDisplayName] = useState('');
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
+  const [step, setStep] = useState(1);
+  const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [consentAccepted, setConsentAccepted] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{ link: string; agentCode: string; referralCode?: string } | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [followUpConsent, setFollowUpConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState('');
-
-  async function generateLink() {
-    if (!phone.trim()) {
-      setError('Please enter a phone number');
+  const [notice, setNotice] = useState('');
+  const [manualCopy, setManualCopy] = useState(false);
+  function review() {
+    if (!normalizePhone(phone)) {
+      setError('Enter a valid Nigerian mobile number, such as 08012345678.');
       return;
     }
-    if (!consentAccepted) {
-      setError('Confirm that the customer consented to this invitation');
+    if (name.trim() && name.trim().length < 2) {
+      setError(
+        'Use at least two letters for the customer name, or leave it blank.',
+      );
+      return;
+    }
+    if (!consent) {
+      setError('Confirm the customer asked to receive this invitation.');
       return;
     }
     setError('');
-    setResult(null);
-    setLoading(true);
+    setStep(2);
+  }
+  async function create() {
+    if (!user) return;
+    setBusy(true);
+    setError('');
     try {
-      const res = await api.post<any>('/api/agent/onboard-user', {
-        phone: phone.trim(),
-        displayName: displayName.trim() || undefined,
-        consentAccepted: true,
-        consentVersion: 'agent-lead-consent-v1',
-      });
-      const data = res.data;
-      if (data) {
-        if (data.exists) {
-          Alert.alert(
-            'User Registered',
-            `Customer with phone ${phone} is already registered on Nillar.`
+      const data = (
+        await api.post<{ data: Result }>('/api/agent/onboard-user', {
+          phone: normalizePhone(phone),
+          ...(name.trim() ? { displayName: name.trim() } : {}),
+          consentAccepted: true,
+          consentVersion: 'agent-lead-consent-v1',
+        })
+      ).data;
+      setResult(data);
+      setStep(3);
+      if (followUpConsent) {
+        try {
+          await rememberContact(user.id, data.lead.id, phone);
+        } catch {
+          setNotice(
+            'Invitation saved. This device couldn’t save the phone number for follow-up.',
           );
-        } else {
-          setResult({
-            link: data.onboardingLink || '',
-            agentCode: data.agentCode || user?.agentProfile?.agentCode || 'AGENT',
-            referralCode: data.referralCode,
-          });
         }
       }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to generate onboarding link');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
-
-  async function shareLink() {
-    if (!result) return;
-    await Share.share({
-      message: `Join me on Nillar! Register using my personalized link and enjoy secure, fast payments.\n\n${result.link}`,
-      url: result.link,
-    });
+  const message =
+    'Hello' +
+    (name.trim() ? ' ' + name.trim().split(' ')[0] : '') +
+    ', here is your Nillar invitation. I can help you get started.\n' +
+    (result?.onboardingLink || '');
+  async function share(channel: 'whatsapp' | 'share' | 'copy') {
+    if (!result?.onboardingLink) return;
+    try {
+      if (channel === 'copy') {
+        const copied = await copyText(result.onboardingLink);
+        setManualCopy(!copied);
+        setNotice(copied ? 'Invitation link copied.' : 'Touch and hold the invitation link to copy it, or use Share invitation.');
+      } else if (channel === 'whatsapp')
+        await Linking.openURL(contactUrl('whatsapp', phone, message));
+      else await Share.share({ message });
+    } catch {
+      Alert.alert(
+        'Couldn’t open sharing',
+        'Copy the invitation link and share it with your customer.',
+      );
+    }
   }
-
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Onboard New Customer</Text>
-        <Text style={styles.sub}>Onboard a customer to your network by generating a customized referral link.</Text>
-
-        {error ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorTxt}>{error}</Text>
+    <Screen>
+      <Heading
+        back
+        eyebrow="GROW TOGETHER"
+        title={
+          step === 3
+            ? result?.exists
+              ? 'They’re already on Nillar.'
+              : 'A confident first step.'
+            : 'Invite a customer'
+        }
+        subtitle={
+          step === 3
+            ? 'You can keep an eye on their next steps from Customers.'
+            : 'Just a few details. They complete registration themselves.'
+        }
+      />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {['Details', 'Review', 'Invite'].map((label, index) => (
+          <View key={label} style={{ flex: 1, gap: 7 }}>
+            <View
+              style={{
+                height: 3,
+                backgroundColor: step > index ? Colors.primary : Colors.border,
+              }}
+            />
+            <Copy style={[ui.caption, step === index + 1 && ui.strong]}>
+              {index + 1}. {label}
+            </Copy>
           </View>
-        ) : null}
-
-        <Text style={styles.label}>Customer Phone Number</Text>
-        <View style={styles.inputWrap}>
-          <Ionicons name="call-outline" size={18} color={Colors.textMuted} />
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. 08012345678"
-            placeholderTextColor={Colors.textMuted}
-            value={phone}
-            onChangeText={setPhone}
-            keyboardType="phone-pad"
-          />
-        </View>
-
-        <Text style={styles.label}>Customer Name (Optional)</Text>
-        <View style={styles.inputWrap}>
-          <Ionicons name="person-outline" size={18} color={Colors.textMuted} />
-          <TextInput
-            style={styles.input}
-            placeholder="Customer name"
-            placeholderTextColor={Colors.textMuted}
-            value={displayName}
-            onChangeText={setDisplayName}
-            autoCapitalize="words"
-          />
-        </View>
-
-        <TouchableOpacity
-          style={styles.consentRow}
-          onPress={() => setConsentAccepted(value => !value)}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: consentAccepted }}
-          activeOpacity={0.8}
-        >
-          <Ionicons name={consentAccepted ? 'checkbox' : 'square-outline'} size={22} color={consentAccepted ? Colors.primary : Colors.textMuted} />
-          <Text style={styles.consentText}>I confirm that this customer asked to receive a Nillar invitation and consented to their phone number being used for this purpose.</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={[styles.btn, Shadow.sm]} 
-          onPress={generateLink} 
-          disabled={loading} 
-          activeOpacity={0.85}
-        >
-          {loading ? <ActivityIndicator color={Colors.primaryFg} /> : <Text style={styles.btnTxt}>Generate Link</Text>}
-        </TouchableOpacity>
-
-        {result && (
-          <View style={[styles.resultCard, Shadow.sm]}>
-            <View style={styles.resultTitleRow}>
-              <Ionicons name="checkmark-circle" size={22} color={Colors.success} />
-              <Text style={styles.resultTitle}>Link Ready to Share</Text>
-            </View>
-            <View style={styles.linkBox}>
-              <Text style={styles.linkTxt} numberOfLines={3}>{result.link}</Text>
-            </View>
-            <TouchableOpacity style={styles.shareBtn} onPress={shareLink} activeOpacity={0.85}>
-              <Text style={styles.shareTxt}>Share with Customer</Text>
-            </TouchableOpacity>
-            <Text style={styles.hint}>
-              The referral commission will credit to your wallet automatically once the customer signs up and funds their wallet.
-            </Text>
+        ))}
+      </View>
+      {error ? <Message title="Let’s check that" detail={error} /> : null}
+      {notice ? (
+        <Copy accessibilityLiveRegion="polite" style={ui.caption}>
+          {notice}
+        </Copy>
+      ) : null}
+      {step === 1 && (
+        <View style={{ gap: 18 }}>
+          <View style={{ gap: 8 }}>
+            <Copy style={ui.strong}>
+              Customer name <Copy style={ui.caption}>(optional)</Copy>
+            </Copy>
+            <TextInput
+              accessibilityLabel="Customer name"
+              style={ui.input}
+              placeholder="How should we address them?"
+              placeholderTextColor={Colors.textMuted}
+              value={name}
+              onChangeText={setName}
+              maxLength={100}
+              autoCapitalize="words"
+            />
           </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          <View style={{ gap: 8 }}>
+            <Copy style={ui.strong}>Mobile number</Copy>
+            <TextInput
+              accessibilityLabel="Customer mobile number"
+              style={ui.input}
+              placeholder="080 1234 5678"
+              placeholderTextColor={Colors.textMuted}
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              maxLength={20}
+            />
+            <Copy style={ui.caption}>
+              Nigerian mobile number, including +234 or starting with 0.
+            </Copy>
+          </View>
+          <Check
+            label="The customer asked for a Nillar invitation and agreed to their number being used for it."
+            value={consent}
+            onPress={() => setConsent(!consent)}
+          />
+          <Check
+            label="They also agreed to call or WhatsApp follow-ups. Save this number securely on this device for 30 days."
+            value={followUpConsent}
+            onPress={() => setFollowUpConsent(!followUpConsent)}
+          />
+          <Button label="Review invitation" onPress={review} />
+        </View>
+      )}
+      {step === 2 && (
+        <>
+          <Panel>
+            <Copy style={ui.sectionTitle}>Ready to invite</Copy>
+            <Copy>{name.trim() || 'New customer'}</Copy>
+            <Copy style={ui.muted}>+{normalizePhone(phone)}</Copy>
+            <Copy style={ui.caption}>
+              They’ll accept the invitation, register their account, complete
+              identity checks, and fund their wallet. You’ll see their progress
+              here.
+            </Copy>
+            <Copy style={ui.caption}>
+              {followUpConsent
+                ? 'Follow-up number saved on this device after creation.'
+                : 'Phone number is not saved on this device for follow-up.'}
+            </Copy>
+          </Panel>
+          <Button label="Create invitation" busy={busy} onPress={create} />
+          <Button
+            secondary
+            label="Edit details"
+            disabled={busy}
+            onPress={() => setStep(1)}
+          />
+        </>
+      )}
+      {step === 3 && result && (
+        <>
+          <Panel>
+            <Ionicons
+              name="checkmark-circle"
+              size={36}
+              color={Colors.success}
+            />
+            <Copy style={ui.sectionTitle}>
+              {result.exists
+                ? 'Existing account found'
+                : 'Your invitation is ready'}
+            </Copy>
+            <Copy style={ui.muted}>
+              {result.exists
+                ? 'Account progress is available only if this customer is attributed to you.'
+                : 'Send their personal link. Acceptance is recorded when they choose to continue. The link is valid for 14 days.'}
+            </Copy>
+            {result.onboardingLink && (
+              <>
+                {manualCopy && (
+                  <Copy selectable accessibilityLabel="Customer invitation link" style={ui.caption}>
+                    {result.onboardingLink}
+                  </Copy>
+                )}
+                <Button
+                  label="Open WhatsApp"
+                  icon="logo-whatsapp"
+                  onPress={() => share('whatsapp')}
+                />
+                <Button
+                  secondary
+                  label="Share invitation"
+                  icon="share-outline"
+                  onPress={() => share('share')}
+                />
+                <Button
+                  secondary
+                  label="Copy link"
+                  icon="copy-outline"
+                  onPress={() => share('copy')}
+                />
+              </>
+            )}
+          </Panel>
+          <Button
+            secondary
+            label="View customer progress"
+            onPress={() =>
+              router.replace({
+                pathname: '/(agent)/customer',
+                params: { leadId: result.lead.id },
+              })
+            }
+          />
+          <Button
+            secondary
+            label="Invite someone else"
+            onPress={() => {
+              setStep(1);
+              setName('');
+              setPhone('');
+              setConsent(false);
+              setFollowUpConsent(false);
+              setResult(null);
+              setNotice('');
+              setManualCopy(false);
+            }}
+          />
+        </>
+      )}
+      <Copy style={ui.caption}>
+        Your customer keeps control of their account. They enter their own OTP,
+        password, PIN and identity details.
+      </Copy>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.xl, gap: Spacing.md },
-  title: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, color: Colors.text, marginTop: Spacing.md },
-  sub: { fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: Spacing.md, lineHeight: 18 },
-  errorBox: { backgroundColor: Colors.errorLight, borderRadius: Radius.md, padding: Spacing.md, borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)' },
-  errorTxt: { color: Colors.error, fontSize: FontSize.sm },
-  label: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, color: Colors.text },
-  inputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 52,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    borderRadius: Radius.xl,
-    backgroundColor: Colors.surface,
-    paddingHorizontal: Spacing.md,
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
-  },
-  input: { flex: 1, fontSize: FontSize.base, color: Colors.text, height: '100%' },
-  consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, marginBottom: Spacing.sm },
-  consentText: { flex: 1, fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 20 },
-  btn: { backgroundColor: Colors.primary, borderRadius: Radius.xl, paddingVertical: Spacing.lg, alignItems: 'center' },
-  btnTxt: { color: Colors.primaryFg, fontWeight: FontWeight.bold, fontSize: FontSize.base },
-  
-  resultCard: { backgroundColor: Colors.surface, borderRadius: Radius.xxl, padding: Spacing.xl, borderWidth: 1.5, borderColor: Colors.border, marginTop: Spacing.md },
-  resultTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.md },
-  resultTitle: { fontSize: FontSize.md, fontWeight: FontWeight.bold, color: Colors.text },
-  linkBox: { backgroundColor: Colors.background, borderRadius: Radius.xl, padding: Spacing.md, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.border },
-  linkTxt: { fontSize: FontSize.xs, color: Colors.textSecondary, fontFamily: 'monospace' },
-  shareBtn: { backgroundColor: Colors.accent, borderRadius: Radius.xl, paddingVertical: Spacing.md, alignItems: 'center', marginBottom: Spacing.md },
-  shareTxt: { color: '#FFFFFF', fontWeight: FontWeight.bold, fontSize: FontSize.sm },
-  hint: { fontSize: FontSize.xs, color: Colors.textMuted, textAlign: 'center', lineHeight: 16 },
-});
+function Check({
+  label,
+  value,
+  onPress,
+}: {
+  label: string;
+  value: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{ flexDirection: 'row', gap: 12, paddingVertical: 6 }}
+    >
+      <Ionicons
+        name={value ? 'checkbox' : 'square-outline'}
+        size={23}
+        color={Colors.text}
+      />
+      <Copy style={[ui.caption, { flex: 1 }]}>{label}</Copy>
+    </Pressable>
+  );
+}

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  View, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
   Image, StatusBar, Alert
 } from 'react-native';
+import { BrandText as Text } from '../../src/components/BrandText';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,7 +13,7 @@ import { storage } from '../../src/lib/storage';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
 import { LocationPicker } from '../../src/components/LocationPicker';
 import { NIGERIA_STATES, getLGAs } from '../../src/data/nigeriaLocations';
-import * as SecureStore from 'expo-secure-store';
+import { secureValues as SecureStore } from '../../src/lib/secure-values';
 
 type Step = 'info' | 'otp' | 'kyc' | 'done';
 
@@ -307,20 +308,14 @@ export default function RegisterScreen() {
             </Text>
           </View>
 
-          {/* Step indicator */}
-          <View style={styles.stepRow}>
-            {(['info', 'otp', 'kyc'] as Step[]).map((s, i) => (
-              <View 
-                key={s} 
-                style={[
-                  styles.stepDot, 
-                  step === s && styles.stepDotActive, 
-                  (step === 'kyc' && s !== 'kyc') || (step === 'otp' && s === 'info') ? styles.stepDotDone : null
-                ]} 
-              />
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 28 }}>
+            {(['info', 'otp', 'kyc'] as Step[]).map((value, index) => (
+              <View key={value} style={{ flex: 1, gap: 8 }}>
+                <View style={{ height: 3, backgroundColor: ['info', 'otp', 'kyc'].indexOf(step) >= index ? Colors.primary : Colors.border }} />
+                <Text style={{ fontFamily: 'InstrumentSans', fontSize: 12, color: Colors.textSecondary }}>{index + 1}. {['Account', 'Verify phone', 'Application'][index]}</Text>
+              </View>
             ))}
           </View>
-
           {/* Error */}
           {error ? (
             <View style={styles.errorBox}>

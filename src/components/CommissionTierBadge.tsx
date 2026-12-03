@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { BrandText as Text } from './BrandText';
 import { Colors, Radius, Spacing, FontSize, FontWeight } from '../theme';
 
 type Tier = 'BRONZE' | 'SILVER' | 'GOLD';
@@ -34,4 +35,3 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5 
   },
 });
-

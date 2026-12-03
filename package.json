@@ -11,7 +11,9 @@
     "doctor": "npx expo-doctor",
     "export:android": "expo export --platform android --output-dir dist/android",
     "release:check": "npm run typecheck && npm run doctor && npm run export:android",
-    "build:preview:android": "npx eas-cli@latest build --platform android --profile preview"
+    "build:preview:android": "npx eas-cli@latest build --platform android --profile preview",
+    "check:progress": "node scripts/check-progress.mjs",
+    "check:ui": "node scripts/check-ui.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",

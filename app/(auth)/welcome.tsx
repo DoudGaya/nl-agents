@@ -1,8 +1,8 @@
 import React from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, Image,
-  StatusBar, Linking,
-} from 'react-native';
+  View, TouchableOpacity, StyleSheet, Image,
+  StatusBar, Linking} from 'react-native';
+import { BrandText as Text } from '../../src/components/BrandText';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
@@ -169,5 +169,3 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
 });
-
-

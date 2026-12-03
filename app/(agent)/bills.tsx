@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  View, TextInput, TouchableOpacity, StyleSheet,
   ScrollView, ActivityIndicator, Image, Modal, Alert, Share
 } from 'react-native';
+import { BrandText as Text } from '../../src/components/BrandText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,7 +13,6 @@ import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src
 const BILL_CATEGORIES = [
   { id: 'electricity', label: 'Electricity', icon: 'flash-outline' },
   { id: 'cable', label: 'Cable TV', icon: 'tv-outline' },
-  { id: 'betting', label: 'Betting', icon: 'game-controller-outline' },
 ];
 
 const ELECTRICITY_PROVIDERS = [
@@ -37,7 +37,7 @@ interface CablePackage {
 
 export default function BillsScreen() {
   const router = useRouter();
-  const [category, setCategory] = useState<'electricity' | 'cable' | 'betting'>('electricity');
+  const [category, setCategory] = useState<'electricity' | 'cable'>('electricity');
   const [provider, setProvider] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [meterType, setMeterType] = useState<'prepaid' | 'postpaid'>('prepaid');
@@ -95,15 +95,12 @@ export default function BillsScreen() {
           meterType,
         });
         setCustomerName(res.data?.customer_name || 'Verified Customer');
-      } else if (category === 'cable') {
+      } else {
         const res = await api.post<{ data: { customer_name: string } }>('/api/bills/cable-tv/verify', {
           provider,
           smartcardNumber: accountNumber.trim(),
         });
         setCustomerName(res.data?.customer_name || 'Verified Customer');
-      } else {
-        // Mock validation for betting
-        setCustomerName('Agent Betting Account');
       }
     } catch (err: unknown) {
       Alert.alert('Validation Failed', err instanceof ApiError ? err.message : 'Could not verify number');
@@ -118,11 +115,8 @@ export default function BillsScreen() {
     if (category === 'electricity') {
       const amt = parseFloat(amount);
       if (isNaN(amt) || amt < 1000) { Alert.alert('Error', 'Minimum electricity amount is ₦1,000'); return false; }
-    } else if (category === 'cable') {
-      if (!selectedPackage) { Alert.alert('Error', 'Please select a subscription package'); return false; }
     } else {
-      const amt = parseFloat(amount);
-      if (isNaN(amt) || amt < 100) { Alert.alert('Error', 'Minimum betting deposit is ₦100'); return false; }
+      if (!selectedPackage) { Alert.alert('Error', 'Please select a subscription package'); return false; }
     }
     return true;
   }
@@ -156,7 +150,14 @@ export default function BillsScreen() {
           pin,
         });
       }
-      setSuccessTx(res.data || { reference: 'TX-' + Math.random().toString(36).substr(2, 9), token: category === 'electricity' ? '1234-5678-9012-3456-7890' : undefined, timestamp: new Date().toISOString() });
+      const payload = res?.data ?? res ?? {};
+      setSuccessTx({
+        ...payload,
+        reference: payload.reference || payload.transaction?.reference || '',
+        token: payload.token || payload.details?.token || payload.transaction?.details?.token,
+        units: payload.units || payload.details?.units || payload.transaction?.details?.units,
+        timestamp: payload.createdAt || payload.timestamp || new Date().toISOString(),
+      });
       setShowPinModal(false);
     } catch (err: unknown) {
       Alert.alert('Payment Failed', err instanceof ApiError ? err.message : 'Transaction failed');

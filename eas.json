@@ -38,11 +38,25 @@
       "distribution": "store",
       "environment": "production",
       "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
       "env": {
         "APP_VARIANT": "production",
         "EXPO_PUBLIC_APP_ENV": "production",
         "EXPO_PUBLIC_API_URL": "https://pay.nillar.com",
         "EXPO_PUBLIC_APP_URL": "https://nillar.com"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleId": "adaag.ad@gmail.com",
+        "appleTeamId": "87GP8UAD49"
+      },
+      "android": {
+        "track": "production"
       }
     }
   }

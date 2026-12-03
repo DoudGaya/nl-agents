@@ -1,103 +1,270 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, FlatList, StyleSheet, RefreshControl, TextInput } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { api } from '../../src/lib/api';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
-import { format } from 'date-fns';
-
-interface AgentUser {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone: string | null;
-  createdAt: string;
-  totalTransactions: number;
-  totalSpend: number;
-}
-
-function UserCard({ user }: { user: AgentUser }) {
-  const initials = (user.firstName[0] + user.lastName[0]).toUpperCase();
-  return (
-    <View style={[styles.card, Shadow.sm]}>
-      <View style={styles.avatar}><Text style={styles.initials}>{initials}</Text></View>
-      <View style={styles.info}>
-        <Text style={styles.name}>{user.firstName} {user.lastName}</Text>
-        <Text style={styles.contact}>{user.phone ?? user.email}</Text>
-        <Text style={styles.date}>Joined {format(new Date(user.createdAt), 'dd MMM yyyy')}</Text>
-      </View>
-      <View style={styles.right}>
-        <Text style={styles.spend}>₦{(user.totalSpend / 100).toLocaleString()}</Text>
-        <Text style={styles.txCount}>{user.totalTransactions} txns</Text>
-      </View>
-    </View>
-  );
-}
-
+import {
+  CustomerProgress,
+  isFollowUpDue,
+} from '../../src/lib/customer-progress';
+import { CustomerCard } from '../../src/components/CustomerJourney';
+import {
+  Button,
+  Copy,
+  Heading,
+  IconButton,
+  Message,
+  ui,
+} from '../../src/components/Workspace';
+import { Colors } from '../../src/theme';
+type Result = {
+  data: CustomerProgress[];
+  pagination: { total: number; hasMore: boolean };
+  checkedAt: string;
+};
 export default function UsersScreen() {
-  const [users, setUsers] = useState<AgentUser[]>([]);
-  const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const [view, setView] = useState<'invitations' | 'registered'>('invitations');
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState('');
+  const [rows, setRows] = useState<CustomerProgress[]>([]);
+  const [dueOnly, setDueOnly] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
   const [total, setTotal] = useState(0);
-
-  const fetchUsers = useCallback(async (reset = false) => {
-    setLoading(true);
+  const [syncError, setSyncError] = useState('');
+  const generation = useRef(0);
+  const inFlight = useRef(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const load = useCallback(
+    async (nextPage = 1) => {
+      const version =
+        nextPage === 1 ? ++generation.current : generation.current;
+      if (nextPage > 1 && inFlight.current) return;
+      inFlight.current = true;
+      setLoading(true);
+      setError('');
+      try {
+        const params = new URLSearchParams({
+          view,
+          page: String(nextPage),
+          limit: '20',
+          search: query,
+        });
+        const result = (
+          await api.get<{ data: Result }>(
+            '/api/agent/customer-progress?' + params,
+          )
+        ).data;
+        if (version !== generation.current) return;
+        setRows((old) =>
+          nextPage === 1
+            ? result.data
+            : [
+                ...old,
+                ...result.data.filter((r) => !old.some((o) => o.id === r.id)),
+              ],
+        );
+        setPage(nextPage);
+        setMore(result.pagination.hasMore);
+        setTotal(result.pagination.total);
+      } catch (e) {
+        if (version === generation.current)
+          setError(e instanceof Error ? e.message : 'Please try again.');
+      } finally {
+        if (version === generation.current) {
+          setLoading(false);
+          inFlight.current = false;
+        }
+      }
+    },
+    [view, query],
+  );
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
+  useFocusEffect(
+    useCallback(() => {
+      setRows([]);
+      void load();
+      return () => {
+        generation.current++;
+        inFlight.current = false;
+      };
+    }, [load]),
+  );
+  const reconcile = useCallback(async () => {
+    setSyncError('');
     try {
-      const params = new URLSearchParams({ page: String(reset ? 1 : page), limit: '20' });
-      if (search.trim()) params.set('search', search.trim());
-      const res = await api.get<{ data: { data: AgentUser[]; pagination: { total: number } } }>(`/api/agent/users?${params}`);
-      const newData = res.data.data;
-      setUsers(reset ? newData : prev => [...prev, ...newData]);
-      setTotal(res.data.pagination.total);
-    } catch {}
-    finally { setLoading(false); }
-  }, [search, page]);
-
-  useEffect(() => { fetchUsers(true); }, [search]);
-
+      let cursor: string | undefined;
+      do {
+        const response = await api.post<{
+          data: { nextCursor: string | null };
+        }>('/api/agent/customer-progress', { ...(cursor ? { cursor } : {}) });
+        cursor = response.data.nextCursor || undefined;
+      } while (cursor);
+      void latestLoad.current();
+    } catch {
+      setSyncError(
+        'Older invitations couldn’t be linked to registered customers. You can retry this refresh.',
+      );
+    }
+  }, []);
+  useEffect(() => {
+    void reconcile();
+  }, [reconcile]);
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.header}>
-        <Text style={styles.title}>My Users ({total})</Text>
-        <TextInput
-          style={styles.search}
-          placeholder="Search users..."
-          placeholderTextColor={Colors.textMuted}
-          value={search}
-          onChangeText={setSearch}
-        />
-      </View>
+    <SafeAreaView edges={['top', 'left', 'right']} style={ui.safe}>
       <FlatList
-        data={users}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => <UserCard user={item} />}
-        contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => fetchUsers(true)} tintColor={Colors.accent} />}
-        onEndReached={() => { if (!loading) { setPage(p => p + 1); fetchUsers(); } }}
-        onEndReachedThreshold={0.3}
-        ListEmptyComponent={!loading ? <View style={styles.empty}><Text style={styles.emptyTxt}>No users found</Text></View> : null}
+        data={dueOnly ? rows.filter((r) => isFollowUpDue(r.followUpAt)) : rows}
+        keyExtractor={(r) => r.id}
+        contentContainerStyle={[ui.content, { gap: 14 }]}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => load()}
+            tintColor={Colors.primary}
+          />
+        }
+        renderItem={({ item }) => (
+          <CustomerCard
+            customer={item}
+            onPress={() =>
+              router.push({
+                pathname: '/(agent)/customer',
+                params: item.leadId
+                  ? { leadId: item.leadId }
+                  : { customerId: item.customerId! },
+              })
+            }
+          />
+        )}
+        ListHeaderComponent={
+          <View style={{ gap: 20, marginBottom: 8 }}>
+            <Heading
+              eyebrow="YOUR PEOPLE"
+              title="Every step, together."
+              subtitle="Invite, guide, and help customers get started."
+              action={
+                <IconButton
+                  label="Invite a customer"
+                  icon="add"
+                  onPress={() => router.push('/(agent)/onboard-user')}
+                />
+              }
+            />
+            <TextInput
+              accessibilityLabel="Search customers"
+              placeholder="Search name or phone"
+              placeholderTextColor={Colors.textMuted}
+              style={ui.input}
+              value={search}
+              onChangeText={setSearch}
+              autoCorrect={false}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {(['invitations', 'registered'] as const).map((tab) => (
+                <Pressable
+                  key={tab}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: view === tab }}
+                  onPress={() => {
+                    setView(tab);
+                    setDueOnly(false);
+                  }}
+                  style={[ui.chip, view === tab && ui.selectedChip]}
+                >
+                  <Copy
+                    style={[
+                      ui.strong,
+                      { color: view === tab ? '#FFF' : Colors.text },
+                    ]}
+                  >
+                    {tab === 'invitations' ? 'Invitations' : 'Registered'}
+                  </Copy>
+                </Pressable>
+              ))}
+            </View>
+            <View style={ui.between}>
+              <Copy style={ui.caption}>
+                {total} {view === 'registered' ? 'customers' : 'invitations'}
+              </Copy>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: dueOnly }}
+                onPress={() => setDueOnly(!dueOnly)}
+                style={{ minHeight: 44, justifyContent: 'center' }}
+              >
+                <Copy style={ui.caption}>
+                  {dueOnly ? '☑' : '☐'} Follow-up due
+                </Copy>
+              </Pressable>
+            </View>
+            {syncError && (
+              <Message
+                title="Customer history needs a refresh"
+                detail={syncError}
+                retry={reconcile}
+              />
+            )}
+            {error && (
+              <Message
+                title="Couldn’t refresh customers"
+                detail={error}
+                retry={() => load(page || 1)}
+              />
+            )}
+          </View>
+        }
+        ListEmptyComponent={
+          !loading && !error ? (
+            <Message
+              title={
+                query
+                  ? 'No matches found'
+                  : dueOnly
+                    ? 'No follow-ups due in this list'
+                    : view === 'invitations'
+                      ? 'A good place to start.'
+                      : 'Your customers will appear here'
+              }
+              detail={
+                view === 'invitations'
+                  ? 'Invite a customer, then follow their progress here.'
+                  : 'Customers who register with your referral appear automatically.'
+              }
+            />
+          ) : null
+        }
+        ListFooterComponent={
+          more ? (
+            <View style={{ gap: 10, paddingTop: 8 }}>
+              <Button
+                secondary
+                label={dueOnly ? 'Check more customers' : 'Load more'}
+                busy={loading}
+                onPress={() => load(page + 1)}
+              />
+              {dueOnly && (
+                <Copy style={ui.caption}>
+                  The due filter applies to loaded customers. Check more to
+                  continue.
+                </Copy>
+              )}
+            </View>
+          ) : null
+        }
       />
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  header: { padding: Spacing.lg, gap: Spacing.md },
-  title: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, color: Colors.text },
-  search: { borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radius.lg, padding: Spacing.md, fontSize: FontSize.base, color: Colors.text, backgroundColor: Colors.surface },
-  list: { padding: Spacing.lg, paddingBottom: Spacing.xxxl, gap: Spacing.md },
-  card: { flexDirection: 'row', backgroundColor: Colors.card, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', gap: Spacing.md },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary, justifyContent: 'center', alignItems: 'center' },
-  initials: { color: Colors.primaryFg, fontWeight: FontWeight.bold, fontSize: FontSize.md },
-  info: { flex: 1 },
-  name: { fontSize: FontSize.base, fontWeight: FontWeight.semiBold, color: Colors.text },
-  contact: { fontSize: FontSize.sm, color: Colors.textSecondary },
-  date: { fontSize: FontSize.xs, color: Colors.textMuted },
-  right: { alignItems: 'flex-end' },
-  spend: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.accent },
-  txCount: { fontSize: FontSize.xs, color: Colors.textSecondary },
-  empty: { paddingVertical: Spacing.xxxl, alignItems: 'center' },
-  emptyTxt: { color: Colors.textMuted, fontSize: FontSize.base },
-});

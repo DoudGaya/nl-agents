@@ -1,23 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  View, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
   Image, StatusBar, Keyboard
 } from 'react-native';
+import { BrandText as Text } from '../../src/components/BrandText';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as SecureStore from 'expo-secure-store';
-import type * as ExpoClipboardType from 'expo-clipboard';
+import { secureValues as SecureStore } from '../../src/lib/secure-values';
+import { readClipboardText } from '../../src/lib/clipboard';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../../src/theme';
-
-let Clipboard: typeof ExpoClipboardType | null = null;
-try {
-  Clipboard = require('expo-clipboard');
-} catch {
-  Clipboard = null;
-}
 
 const CODE_LENGTH = 6;
 
@@ -90,11 +84,12 @@ export default function LoginScreen() {
 
   const handlePaste = async () => {
     try {
-      if (!Clipboard?.getStringAsync) {
-        setError('Clipboard requires a rebuild of the development build. Please enter your code manually.');
+      const text = await readClipboardText();
+      if (text === null) {
+        setError('Clipboard paste is unavailable here. Enter your code manually.');
+        totpInputRef.current?.focus();
         return;
       }
-      const text = await Clipboard.getStringAsync();
       const digits = text.replace(/\D/g, '').slice(0, CODE_LENGTH);
       if (digits) {
         setTotpCode(digits);

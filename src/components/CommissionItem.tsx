@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { BrandText as Text } from './BrandText';
 import { MaterialIcons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '../theme';
@@ -93,4 +94,3 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3 
   },
 });
-

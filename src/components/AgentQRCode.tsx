@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Share } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Share } from 'react-native';
+import { BrandText as Text } from './BrandText';
 import QRCode from 'react-native-qrcode-svg';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../theme';
 import { environment } from '../config/environment';

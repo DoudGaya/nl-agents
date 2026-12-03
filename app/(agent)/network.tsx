@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, FlatList, StyleSheet, RefreshControl, TouchableOpacity, Share, ActivityIndicator } from 'react-native';
+import { View, FlatList, StyleSheet, RefreshControl, TouchableOpacity, Share, ActivityIndicator } from 'react-native';
+import { BrandText as Text } from '../../src/components/BrandText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { api } from '../../src/lib/api';

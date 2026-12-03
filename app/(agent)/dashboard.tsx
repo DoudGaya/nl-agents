@@ -1,632 +1,248 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Animated } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { MaterialIcons, Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useState } from 'react';
+import { View, Pressable } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/lib/api';
 import { useAuthStore } from '../../src/store/useAuthStore';
-import { CommissionTierBadge } from '../../src/components/CommissionTierBadge';
-import { CommissionItem } from '../../src/components/CommissionItem';
+import { Colors } from '../../src/theme';
 import { environment } from '../../src/config/environment';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src/theme';
-
-interface DashboardData {
+import {
+  Button,
+  Copy,
+  Heading,
+  IconButton,
+  Message,
+  Panel,
+  Row,
+  Screen,
+  ui,
+} from '../../src/components/Workspace';
+interface Dashboard {
   wallet: { balance: number; pendingBalance: number };
   stats: {
-    totalEarnings: number;
-    todayEarnings: number;
-    monthlyEarnings: number;
-    todayVolume: number;
-    monthlyVolume: number;
     totalUsers: number;
-    todayUsers: number;
-    monthlyUsers: number;
     fundedUsers: number;
-    conversionRate: number;
-    monthlyGrowthPercent: number;
     openTasks: number;
     activeLeads: number;
-    activeTerritories: number;
+    monthlyEarnings: number;
   };
-  tier: string;
-  operatingMode: 'SALES_DISTRIBUTION' | 'FULL_AGENT';
-  capabilities: {
-    salesOnboarding: boolean;
-    referralSharing: boolean;
-    commissions: boolean;
-    networkManagement: boolean;
-    financialServices: boolean;
-    assistedTransactions: boolean;
-    cashIn: boolean;
-    cashOut: boolean;
-  };
-  recentCommissions: Array<{ id: string; amount: number; type: string; status: string; createdAt: string }>;
+  capabilities: { financialServices: boolean; networkManagement: boolean };
 }
-
-interface AgentUser {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone: string | null;
-  createdAt: string;
-}
-
+const money = (n: number) =>
+  '₦' +
+  n.toLocaleString('en-NG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 export default function DashboardScreen() {
   const router = useRouter();
-  const { user } = useAuthStore();
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [recentUsers, setRecentUsers] = useState<AgentUser[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [hideBalance, setHideBalance] = useState(false);
-
-  async function load() {
+  const user = useAuthStore((s) => s.user);
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [hidden, setHidden] = useState(false);
+  const load = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
-      const res = await api.get<{ data: DashboardData }>('/api/agent/dashboard');
-      setData(res.data);
-      
-      const usersRes = await api.get<{ data: { data: AgentUser[] } }>('/api/agent/users?limit=6').catch(() => null);
-      if (usersRes?.data?.data) {
-        setRecentUsers(usersRes.data.data);
-      }
-    } catch (err) {
-      console.warn('Dashboard load error:', err);
-    } finally { 
-      setLoading(false); 
+      setData(
+        (await api.get<{ data: Dashboard }>('/api/agent/dashboard')).data,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    load();
   }, []);
-
-  const agentProfile = user?.agentProfile;
-  const isSuperAgent = agentProfile?.agentType === 'SUPER_AGENT';
-  const userInitials = user ? (user.firstName[0] + user.lastName[0]).toUpperCase() : 'AG';
-
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={Colors.primary} />}
-        showsVerticalScrollIndicator={false}
+    <Screen refreshing={loading} onRefresh={load}>
+      <Heading
+        eyebrow="NILLAR / AGENT"
+        title={'Hello, ' + (user?.firstName || 'there') + '.'}
+        subtitle="A little help. A confident start."
+        action={
+          <IconButton
+            label="Notifications"
+            icon="notifications-outline"
+            onPress={() => router.push('/(agent)/notifications')}
+          />
+        }
+      />
+      {!environment.isProduction && (
+        <Copy style={[ui.caption, { color: Colors.warning }]}>
+          {environment.appEnvironment.toUpperCase()} BUILD · Test environment
+        </Copy>
+      )}
+      {error ? (
+        <Message title="Home couldn’t refresh" detail={error} retry={load} />
+      ) : null}
+      <Panel
+        style={{
+          backgroundColor: Colors.primary,
+          borderColor: Colors.primary,
+          gap: 20,
+        }}
       >
-        {!environment.isProduction && (
-          <View style={styles.environmentBanner} accessibilityRole="alert">
-            <Ionicons name="flask-outline" size={16} color="#7C2D12" />
-            <Text style={styles.environmentBannerText}>
-              {environment.appEnvironment.toUpperCase()} TEST BUILD — NO LIVE TRANSACTIONS
-            </Text>
-          </View>
-        )}
-
-        {/* Profile Header */}
-        <View style={styles.header}>
-          <View style={styles.profileRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{userInitials}</Text>
-              <View style={styles.verifiedBadge}>
-                <MaterialIcons name="verified" size={12} color={Colors.success} />
-              </View>
-            </View>
-            <View>
-              <Text style={styles.greeting}>Welcome back,</Text>
-              <View style={styles.nameRow}>
-                <Text style={styles.name}>{user?.firstName} {user?.lastName}</Text>
-                <Text style={styles.levelTxt}>Level {agentProfile?.tier === 'GOLD' ? '3' : agentProfile?.tier === 'SILVER' ? '2' : '1'}</Text>
-              </View>
-            </View>
-          </View>
-          <View style={styles.headerRight}>
-            {agentProfile && <CommissionTierBadge tier={agentProfile.tier as 'BRONZE' | 'SILVER' | 'GOLD'} />}
-            <TouchableOpacity 
-              style={styles.bellBtn} 
-              onPress={() => router.push('/(agent)/notifications')}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="notifications-outline" size={22} color={Colors.text} />
-              <View style={styles.bellBadge} />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {data && !data.capabilities.financialServices && (
-          <View style={[styles.modeBanner, Shadow.sm]}>
-            <Ionicons name="megaphone-outline" size={22} color={Colors.primary} />
-            <View style={styles.modeBannerCopy}>
-              <Text style={styles.modeBannerTitle}>Sales distribution mode</Text>
-              <Text style={styles.modeBannerText}>
-                Onboard and support customers, share referrals, and earn approved commissions.
-                Customer cash handling and assisted transfers are not enabled.
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {/* Premium Wallet Card */}
-        <View style={[styles.ledgerCard, Shadow.md]}>
-          <View style={styles.ledgerHeader}>
-            <View style={styles.balanceLabelRow}>
-              <Text style={styles.ledgerTitle}>Commission Balance</Text>
-              <TouchableOpacity onPress={() => setHideBalance(v => !v)} style={styles.eyeBtn}>
-                <Ionicons name={hideBalance ? 'eye-off-outline' : 'eye-outline'} size={16} color="rgba(255,255,255,0.7)" />
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity 
-              style={styles.withdrawBtn} 
-              onPress={() => router.push('/(agent)/wallet')} 
-              activeOpacity={0.8}
-            >
-              <Text style={styles.withdrawBtnTxt}>Withdraw</Text>
-              <MaterialIcons name="arrow-forward" size={12} color={Colors.primary} />
-            </TouchableOpacity>
-          </View>
-          
-          <Text style={styles.balanceText}>
-            {hideBalance ? '₦ ••••••••' : `₦${(data?.wallet.balance ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
-          </Text>
-          
-          <View style={styles.divider} />
-          
-          <View style={styles.ledgerFooter}>
-            <View>
-              <Text style={styles.subLabel}>Pending Clearance</Text>
-              <Text style={styles.pendingVal}>
-                {hideBalance ? '₦ ••••' : `₦${(data?.wallet.pendingBalance ?? 0).toLocaleString()}`}
-              </Text>
-            </View>
-            <View style={styles.statsSplit}>
-              <Text style={styles.subLabel}>Monthly Volume</Text>
-              <Text style={styles.volVal}>
-                {hideBalance ? '₦ ••••' : `₦${((data?.stats.monthlyVolume ?? 0)).toLocaleString()}`}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Today's Performance Summary */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Today's Performance</Text>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statsScroll}>
-          {[
-            { label: 'Customer Volume', val: `₦${(data?.stats.todayVolume ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`, sub: 'Verified today', icon: 'trending-up' as const },
-            { label: 'Commission', val: `₦${(data?.stats.todayEarnings ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`, sub: 'Credited today', icon: 'payments' as const },
-            { label: 'Customers', val: String(data?.stats.totalUsers ?? 0), sub: `${data?.stats.fundedUsers ?? 0} funded`, icon: 'people' as const },
-            { label: 'Active Leads', val: String(data?.stats.activeLeads ?? 0), sub: 'Awaiting follow-up', icon: 'contact-page' as const },
-            { label: 'Field Tasks', val: String(data?.stats.openTasks ?? 0), sub: 'Open or in progress', icon: 'checklist' as const },
-            { label: 'Monthly Growth', val: `${(data?.stats.monthlyGrowthPercent ?? 0) >= 0 ? '+' : ''}${(data?.stats.monthlyGrowthPercent ?? 0).toFixed(1)}%`, sub: 'New customers vs last month', icon: 'show-chart' as const },
-          ].map((item, idx) => (
-            <View key={idx} style={[styles.performanceCard, Shadow.sm]}>
-              <View style={styles.perfHeader}>
-                <Text style={styles.perfLabel}>{item.label}</Text>
-                <MaterialIcons name={item.icon} size={16} color={Colors.primary} />
-              </View>
-              <Text style={styles.perfValue}>{item.val}</Text>
-              <Text style={styles.perfSub}>{item.sub}</Text>
-            </View>
-          ))}
-        </ScrollView>
-
-        {/* Quick Services Grid */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Quick Services</Text>
-        </View>
-        
-        <View style={styles.gridContainer}>
-          {[
-            { label: 'Airtime', icon: 'phone-portrait-outline' as const, route: '/(agent)/airtime', financial: true },
-            { label: 'Data Bundle', icon: 'wifi-outline' as const, route: '/(agent)/data', financial: true },
-            { label: 'Pay Bills', icon: 'receipt-outline' as const, route: '/(agent)/bills', financial: true },
-            { label: 'Transfer', icon: 'swap-horizontal-outline' as const, route: '/(agent)/transfer', financial: true },
-            { label: 'Cash Out', icon: 'cash-outline' as const, route: '/(agent)/cash-out', financial: true },
-            { label: 'Onboard', icon: 'person-add-outline' as const, route: '/(agent)/onboard-user' },
-            { label: 'Lead Pipeline', icon: 'funnel-outline' as const, route: '/(agent)/leads' },
-            { label: 'Field Tasks', icon: 'checkmark-done-outline' as const, route: '/(agent)/tasks' },
-            { label: 'Customers', icon: 'people-outline' as const, route: '/(agent)/users' },
-            { label: 'Network', icon: 'git-network-outline' as const, route: '/(agent)/network', hide: !isSuperAgent || !data?.capabilities.networkManagement },
-            { label: 'Wallet Logs', icon: 'wallet-outline' as const, route: '/(agent)/wallet' },
-            { label: 'Earning Logs', icon: 'bar-chart-outline' as const, route: '/(agent)/commissions' },
-            { label: 'Support', icon: 'help-circle-outline' as const, route: '/(agent)/support' },
-            { label: 'Settings', icon: 'settings-outline' as const, route: '/(agent)/profile' },
-          ].filter(item => !item.hide && (!item.financial || data?.capabilities.financialServices)).map(({ label, icon, route }) => (
-            <TouchableOpacity 
-              key={route} 
-              style={[styles.gridItem, Shadow.sm]} 
-              onPress={() => router.push(route as any)} 
-              activeOpacity={0.7}
-            >
-              <Ionicons name={icon} size={20} color={Colors.primary} style={{ marginBottom: 2 }} />
-              <View style={styles.gridLabelWrap}>
-                <Text style={styles.gridLabel} numberOfLines={2}>{label}</Text>
-              </View>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Recent Onboarded Customers */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Customers</Text>
-          <TouchableOpacity onPress={() => router.push('/(agent)/users')}>
-            <Text style={styles.seeAllTxt}>See all</Text>
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView 
-          horizontal 
-          showsHorizontalScrollIndicator={false} 
-          contentContainerStyle={styles.horizontalScroll}
-        >
-          {/* Active Add Button at the start */}
-          <TouchableOpacity 
-            style={styles.addCustomerBtn} 
-            onPress={() => router.push('/(agent)/onboard-user')}
-            activeOpacity={0.7}
+        <View style={ui.between}>
+          <Copy style={{ color: '#DDDCD6', fontSize: 13 }}>
+            Commission balance
+          </Copy>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? 'Show balance' : 'Hide balance'}
+            onPress={() => setHidden(!hidden)}
+            style={{ padding: 8 }}
           >
-            <View style={styles.circleAdd}>
-              <MaterialIcons name="add" size={24} color={Colors.textSecondary} />
-            </View>
-            <Text style={styles.customerName}>Onboard</Text>
-          </TouchableOpacity>
-
-          {/* List of recent customers */}
-          {recentUsers.map((userItem) => {
-            const initials = (userItem.firstName[0] + userItem.lastName[0]).toUpperCase();
-            return (
-              <View key={userItem.id} style={styles.customerItem}>
-                <View style={styles.circleAvatar}>
-                  <Text style={styles.avatarInitials}>{initials}</Text>
-                </View>
-                <Text style={styles.customerName} numberOfLines={1}>{userItem.firstName}</Text>
-              </View>
-            );
-          })}
-        </ScrollView>
-
-        {/* Recent Activity Ledger */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Activity</Text>
-          <TouchableOpacity onPress={() => router.push('/(agent)/commissions')}>
-            <Text style={styles.seeAllTxt}>See all</Text>
-          </TouchableOpacity>
+            <Ionicons
+              name={hidden ? 'eye-off-outline' : 'eye-outline'}
+              size={20}
+              color="#FFF"
+            />
+          </Pressable>
         </View>
-
-        {data?.recentCommissions && data.recentCommissions.length > 0 ? (
-          <View style={[styles.ledgerHistory, Shadow.sm]}>
-            {data.recentCommissions.slice(0, 5).map(c => (
-              <CommissionItem 
-                key={c.id} 
-                amount={c.amount} 
-                type={c.type} 
-                status={c.status} 
-                createdAt={c.createdAt} 
+        <Copy
+          style={{
+            fontSize: 34,
+            lineHeight: 42,
+            color: '#FFF',
+            letterSpacing: -0.7,
+          }}
+        >
+          {hidden ? '₦ •••••' : data ? money(data.wallet.balance) : '—'}
+        </Copy>
+        <View
+          style={[
+            ui.between,
+            { borderTopWidth: 1, borderColor: '#474741', paddingTop: 18 },
+          ]}
+        >
+          <View>
+            <Copy style={{ color: '#DDDCD6', fontSize: 12 }}>Pending</Copy>
+            <Copy style={{ color: '#FFF' }}>
+              {hidden ? '••••' : data ? money(data.wallet.pendingBalance) : '—'}
+            </Copy>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/(agent)/wallet')}
+            style={{ minHeight: 44, justifyContent: 'center' }}
+          >
+            <Copy style={{ color: '#FFF', fontWeight: '600' }}>
+              View wallet ↗
+            </Copy>
+          </Pressable>
+        </View>
+      </Panel>
+      <Button
+        label="Invite a customer"
+        icon="add"
+        onPress={() => router.push('/(agent)/onboard-user')}
+      />
+      <View style={{ gap: 14 }}>
+        <Copy style={ui.sectionTitle}>Your day, at a glance</Copy>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View customers"
+            onPress={() => router.push('/(agent)/users')}
+            style={[ui.panel, { flex: 1, padding: 18 }]}
+          >
+            <Copy style={{ fontSize: 30, lineHeight: 36 }}>
+              {data?.stats.activeLeads ?? '—'}
+            </Copy>
+            <Copy style={ui.caption}>Invitations to follow up</Copy>
+            <Ionicons name="arrow-forward" size={19} color={Colors.text} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View tasks"
+            onPress={() => router.push('/(agent)/tasks')}
+            style={[ui.panel, { flex: 1, padding: 18 }]}
+          >
+            <Copy style={{ fontSize: 30, lineHeight: 36 }}>
+              {data?.stats.openTasks ?? '—'}
+            </Copy>
+            <Copy style={ui.caption}>Tasks to work on</Copy>
+            <Ionicons name="arrow-forward" size={19} color={Colors.text} />
+          </Pressable>
+        </View>
+      </View>
+      <Panel>
+        <View style={ui.between}>
+          <Copy style={ui.sectionTitle}>Keep them moving</Copy>
+          <Ionicons name="footsteps-outline" size={23} color={Colors.text} />
+        </View>
+        <Copy style={ui.muted}>
+          See where each customer is, from their first invitation to a funded
+          wallet.
+        </Copy>
+        <Row
+          title="Open customer workspace"
+          detail={
+            data
+              ? data.stats.totalUsers +
+                ' registered · ' +
+                data.stats.fundedUsers +
+                ' funded'
+              : 'Track progress and plan follow-ups'
+          }
+          icon="people-outline"
+          onPress={() => router.push('/(agent)/users')}
+        />
+      </Panel>
+      <View style={{ gap: 4 }}>
+        <Row
+          title="Earnings"
+          detail={
+            data
+              ? (hidden ? '••••' : money(data.stats.monthlyEarnings)) +
+                ' earned this month'
+              : 'Your commission history'
+          }
+          icon="receipt-outline"
+          onPress={() => router.push('/(agent)/commissions')}
+        />
+        {data?.capabilities.networkManagement &&
+          user?.agentProfile?.agentType === 'SUPER_AGENT' && (
+            <Row
+              title="Your agent network"
+              icon="git-network-outline"
+              onPress={() => router.push('/(agent)/network')}
+            />
+          )}
+        <Row
+          title="Need a hand?"
+          detail="Get help from Nillar support"
+          icon="help-circle-outline"
+          onPress={() => router.push('/(agent)/support')}
+        />
+      </View>
+      {data?.capabilities.financialServices && (
+        <Panel>
+          <Copy style={ui.sectionTitle}>Customer services</Copy>
+          {(['airtime', 'data', 'bills', 'transfer', 'cash-out'] as const).map(
+            (route) => (
+              <Row
+                key={route}
+                title={
+                  route === 'cash-out'
+                    ? 'Cash out'
+                    : route === 'bills'
+                      ? 'Pay bills'
+                      : route[0].toUpperCase() + route.slice(1)
+                }
+                icon="arrow-forward-outline"
+                onPress={() => router.push(('/(agent)/' + route) as any)}
               />
-            ))}
-          </View>
-        ) : (
-          <View style={styles.emptyLedger}>
-            <MaterialIcons name="history" size={28} color={Colors.textMuted} />
-            <Text style={styles.emptyTxt}>No recent earnings transactions found</Text>
-          </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+            ),
+          )}
+        </Panel>
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  modeBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.md,
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-    padding: Spacing.md,
-    marginBottom: Spacing.lg,
-  },
-  modeBannerCopy: {
-    flex: 1,
-  },
-  modeBannerTitle: {
-    color: Colors.text,
-    fontSize: FontSize.sm,
-    fontWeight: FontWeight.bold,
-    marginBottom: 3,
-  },
-  modeBannerText: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-    lineHeight: 17,
-  },
-  container: { flex: 1 },
-  content: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xxxl },
-  header: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center', 
-    marginTop: Spacing.md, 
-    marginBottom: Spacing.xl 
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  bellBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.md,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    position: 'relative',
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.error,
-  },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  avatar: { 
-    width: 48, 
-    height: 48, 
-    borderRadius: 24, 
-    backgroundColor: Colors.accent, 
-    justifyContent: 'center', 
-    alignItems: 'center',
-    position: 'relative',
-  },
-  avatarText: { color: '#FFFFFF', fontSize: FontSize.md, fontWeight: FontWeight.bold },
-  verifiedBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    padding: 1,
-  },
-  greeting: { fontSize: FontSize.xs, color: Colors.textSecondary },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: 1 },
-  name: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.text },
-  levelTxt: { fontSize: FontSize.xs - 2, color: Colors.primary, fontWeight: FontWeight.bold, backgroundColor: Colors.accentLight, paddingHorizontal: 4, paddingVertical: 1, borderRadius: Radius.sm },
-  
-  // Available Commission Card (Premium Glassmorphic Gradient Mockup)
-  ledgerCard: {
-    backgroundColor: Colors.accent, // Dark background
-    borderRadius: Radius.xxl,
-    padding: Spacing.xl,
-    marginBottom: Spacing.xl,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.06)',
-  },
-  ledgerHeader: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center', 
-    marginBottom: Spacing.sm 
-  },
-  balanceLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  ledgerTitle: { 
-    fontSize: FontSize.xs, 
-    fontWeight: FontWeight.bold, 
-    color: 'rgba(255,255,255,0.6)',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  eyeBtn: {
-    padding: 2,
-  },
-  withdrawBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.full,
-    gap: 4,
-  },
-  withdrawBtnTxt: {
-    color: Colors.accent,
-    fontSize: 11,
-    fontWeight: FontWeight.bold,
-  },
-  balanceText: { 
-    fontSize: FontSize.xxxl + 2, 
-    fontWeight: FontWeight.extraBold, 
-    color: '#FFFFFF',
-    letterSpacing: -0.5,
-    marginVertical: Spacing.xs,
-  },
-  divider: { 
-    height: 1, 
-    backgroundColor: 'rgba(255,255,255,0.08)', 
-    marginVertical: Spacing.md 
-  },
-  ledgerFooter: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center' 
-  },
-  statsSplit: { alignItems: 'flex-end' },
-  subLabel: { fontSize: 10, color: 'rgba(255,255,255,0.5)', marginBottom: 2, textTransform: 'uppercase', letterSpacing: 0.3 },
-  pendingVal: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.warning },
-  volVal: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: '#FFFFFF' },
-
-  // Today's Performance Horizontal List
-  statsScroll: {
-    gap: Spacing.md,
-    paddingRight: Spacing.lg,
-    paddingVertical: 4,
-  },
-  performanceCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
-    minWidth: 130,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-  },
-  perfHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.sm,
-  },
-  perfLabel: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    fontWeight: FontWeight.bold,
-  },
-  perfValue: {
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
-    color: Colors.text,
-  },
-  perfSub: {
-    fontSize: 9,
-    color: Colors.textMuted,
-    marginTop: 2,
-  },
-
-  // Grid Shortcuts Container
-  gridContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.lg,
-  },
-  gridItem: {
-    width: '23%', // 4 columns layout
-    aspectRatio: 1, // Perfect square!
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: 2,
-    marginBottom: 10,
-  },
-  gridLabelWrap: {
-    height: 26,
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: '100%',
-  },
-  gridLabel: {
-    fontSize: 9,
-    fontWeight: FontWeight.bold,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    maxWidth: '95%',
-  },
-
-  // Section Headers
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: Spacing.xl,
-    marginBottom: Spacing.md,
-  },
-  sectionTitle: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.text },
-  seeAllTxt: { fontSize: FontSize.xs, color: Colors.primary, fontWeight: FontWeight.bold },
-
-  // Recent Onboarded Customers Scroll
-  horizontalScroll: { 
-    paddingRight: Spacing.lg, 
-    gap: Spacing.md,
-    paddingVertical: 4,
-    marginBottom: Spacing.sm,
-  },
-  addCustomerBtn: { alignItems: 'center', gap: Spacing.sm },
-  circleAdd: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.surface,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    borderStyle: 'dashed',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  customerItem: { alignItems: 'center', gap: Spacing.sm },
-  circleAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.surfaceAlt,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarInitials: {
-    fontSize: 13,
-    fontWeight: FontWeight.bold,
-    color: Colors.text,
-  },
-  customerName: {
-    fontSize: 11,
-    fontWeight: FontWeight.bold,
-    color: Colors.textSecondary,
-    maxWidth: 60,
-    textAlign: 'center',
-  },
-
-  // Recent Activity Ledger List
-  ledgerHistory: { 
-    backgroundColor: Colors.surface, 
-    borderRadius: Radius.xl, 
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.xs,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-  },
-  emptyLedger: {
-    backgroundColor: Colors.surfaceAlt,
-    borderRadius: Radius.xl,
-    paddingVertical: Spacing.xxl,
-    alignItems: 'center',
-    gap: Spacing.sm,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-  },
-  emptyTxt: { fontSize: FontSize.sm, color: Colors.textMuted },
-  environmentBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginBottom: Spacing.md,
-    borderRadius: Radius.lg,
-    backgroundColor: '#FFEDD5',
-    borderWidth: 1,
-    borderColor: '#FDBA74',
-  },
-  environmentBannerText: {
-    color: '#7C2D12',
-    fontSize: 10,
-    fontWeight: FontWeight.bold,
-    letterSpacing: 0.35,
-  },
-});

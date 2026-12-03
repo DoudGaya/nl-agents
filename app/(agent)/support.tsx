@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  View, TextInput, TouchableOpacity, StyleSheet,
   ScrollView, ActivityIndicator, Linking, Modal, Alert
 } from 'react-native';
+import { BrandText as Text } from '../../src/components/BrandText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
@@ -13,7 +14,7 @@ import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '../../src
 const FAQS = [
   {
     q: 'How do I clear my pending commissions?',
-    a: 'Pending commissions clear automatically once the underlying customer transaction is completed and settled by the merchant banks. This usually takes between 5 to 30 minutes.'
+    a: 'Check Earnings for the status of each commission. Pending commissions are confirmed according to the applicable commission rules. If something looks wrong, send support the commission reference.'
   },
   {
     q: 'What are the charges for Cash-Out?',
@@ -25,7 +26,7 @@ const FAQS = [
   },
   {
     q: 'A customer deposit failed but they were debited. What should I do?',
-    a: 'Advise the customer to contact their bank to reverse the funds. Provide them the transaction reference shown in your Activity Ledger as proof of failure.'
+    a: 'Ask the customer to report the issue from their own Nillar account and contact the sending bank with the payment reference. Do not promise a reversal or request their PIN, password or OTP. Escalate through support if they need help.'
   }
 ];
 
