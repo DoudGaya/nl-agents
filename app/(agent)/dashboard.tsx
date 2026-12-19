@@ -28,6 +28,30 @@ interface Dashboard {
   };
   capabilities: { financialServices: boolean; networkManagement: boolean };
 }
+interface AgentTargetItem {
+  id: string;
+  title: string;
+  metricType: string;
+  targetValue: number;
+  currentValue: number;
+  percentComplete: number;
+  bonusAmountNgn: number;
+  status: string;
+}
+interface TerritoryItem {
+  id: string;
+  name: string;
+  level: string;
+  state: string;
+  lga: string | null;
+  ward: string | null;
+  pollingUnit: string | null;
+}
+interface AgentTargetsPayload {
+  allowedFeatures: string[];
+  territories: TerritoryItem[];
+  targets: AgentTargetItem[];
+}
 const money = (n: number) =>
   '₦' +
   n.toLocaleString('en-NG', {
@@ -38,6 +62,7 @@ export default function DashboardScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const [data, setData] = useState<Dashboard | null>(null);
+  const [targetsData, setTargetsData] = useState<AgentTargetsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [hidden, setHidden] = useState(false);
@@ -45,15 +70,23 @@ export default function DashboardScreen() {
     setLoading(true);
     setError('');
     try {
-      setData(
-        (await api.get<{ data: Dashboard }>('/api/agent/dashboard')).data,
-      );
+      const [dashRes, targetsRes] = await Promise.all([
+        api.get<{ data: Dashboard }>('/api/agent/dashboard'),
+        api.get<{ data: AgentTargetsPayload }>('/api/agent/targets').catch(() => null),
+      ]);
+      setData(dashRes.data);
+      if (targetsRes?.data) setTargetsData(targetsRes.data);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Please try again.');
     } finally {
       setLoading(false);
     }
   }, []);
+  const canUse = (feature: string) => {
+    const list = targetsData?.allowedFeatures;
+    if (!list || list.length === 0) return true;
+    return list.includes(feature);
+  };
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -138,11 +171,74 @@ export default function DashboardScreen() {
           </Pressable>
         </View>
       </Panel>
-      <Button
-        label="Invite a customer"
-        icon="add"
-        onPress={() => router.push('/(agent)/onboard-user')}
-      />
+      {canUse('CUSTOMER_ONBOARDING') && (
+        <Button
+          label="Invite a customer"
+          icon="add"
+          onPress={() => router.push('/(agent)/onboard-user')}
+        />
+      )}
+
+      {/* Assigned Territory (State / LGA / Ward / Polling Unit) */}
+      {targetsData?.territories && targetsData.territories.length > 0 && (
+        <Panel style={{ gap: 6 }}>
+          <View style={ui.between}>
+            <Copy style={ui.caption}>ASSIGNED TERRITORY</Copy>
+            <Ionicons name="location-outline" size={16} color={Colors.text} />
+          </View>
+          {targetsData.territories.slice(0, 2).map((t) => (
+            <View key={t.id}>
+              <Copy style={{ fontWeight: '600', color: Colors.text }}>
+                {[t.state, t.lga, t.ward, t.pollingUnit].filter(Boolean).join(' › ')}
+              </Copy>
+              <Copy style={ui.caption}>{t.level.replace('_', ' ')}</Copy>
+            </View>
+          ))}
+        </Panel>
+      )}
+
+      {/* Live Performance Targets */}
+      {targetsData?.targets && targetsData.targets.length > 0 && (
+        <Panel style={{ gap: 12 }}>
+          <View style={ui.between}>
+            <Copy style={ui.sectionTitle}>Your targets</Copy>
+            <Ionicons name="flag-outline" size={18} color={Colors.text} />
+          </View>
+          {targetsData.targets.slice(0, 3).map((t) => (
+            <View key={t.id} style={{ gap: 6 }}>
+              <View style={ui.between}>
+                <Copy style={{ fontWeight: '600', flex: 1 }} numberOfLines={1}>
+                  {t.title}
+                </Copy>
+                <Copy style={{ fontSize: 12, fontWeight: '700', color: Colors.accent }}>
+                  {t.percentComplete}%
+                </Copy>
+              </View>
+              <View
+                style={{
+                  height: 7,
+                  borderRadius: 99,
+                  backgroundColor: Colors.surface,
+                  overflow: 'hidden',
+                }}
+              >
+                <View
+                  style={{
+                    height: '100%',
+                    width: `${Math.min(100, t.percentComplete)}%`,
+                    backgroundColor: Colors.primary,
+                    borderRadius: 99,
+                  }}
+                />
+              </View>
+              <Copy style={ui.caption}>
+                {t.currentValue.toLocaleString()} / {t.targetValue.toLocaleString()}
+                {t.bonusAmountNgn > 0 ? ` · Bonus ₦${t.bonusAmountNgn.toLocaleString()}` : ''}
+              </Copy>
+            </View>
+          ))}
+        </Panel>
+      )}
       <View style={{ gap: 14 }}>
         <Copy style={ui.sectionTitle}>Your day, at a glance</Copy>
         <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -222,7 +318,7 @@ export default function DashboardScreen() {
           onPress={() => router.push('/(agent)/support')}
         />
       </View>
-      {data?.capabilities.financialServices && (
+      {data?.capabilities.financialServices && canUse('ASSISTED_TRANSACTIONS') && (
         <Panel>
           <Copy style={ui.sectionTitle}>Customer services</Copy>
           {(['airtime', 'data', 'bills', 'transfer', 'cash-out'] as const).map(

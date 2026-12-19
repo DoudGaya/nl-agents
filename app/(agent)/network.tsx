@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, FlatList, StyleSheet, RefreshControl, TouchableOpacity, Share, ActivityIndicator } from 'react-native';
+import { View, FlatList, StyleSheet, RefreshControl, TouchableOpacity, Share, ActivityIndicator, Alert } from 'react-native';
 import { BrandText as Text } from '../../src/components/BrandText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
@@ -11,11 +11,14 @@ import { format } from 'date-fns';
 interface SubAgent {
   id: string;
   agentCode: string;
+  agentType?: string;
   status: string;
   tier: string;
   monthlyVolume: number;
   totalEarnings: number;
   totalUsers: number;
+  activeTargetsCount?: number;
+  territories?: Array<{ state: string; lga: string | null; ward: string | null; pollingUnit: string | null }>;
   createdAt: string;
   user: { firstName: string; lastName: string; email: string; phone: string | null };
   wallet: { balance: number; totalCredited: number } | null;
@@ -30,30 +33,105 @@ interface NetworkStats {
 
 interface NetworkData {
   subAgents: SubAgent[];
+  appLinks?: { androidDownloadUrl?: string; portalUrl?: string };
   networkStats: NetworkStats;
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
-function SubAgentCard({ agent }: { agent: SubAgent }) {
-  const initials = (agent.user.firstName[0] + agent.user.lastName[0]).toUpperCase();
+function SubAgentCard({
+  agent,
+  onAction,
+}: {
+  agent: SubAgent;
+  onAction: (id: string, payload: Record<string, unknown>) => void;
+}) {
+  const initials = ((agent.user.firstName?.[0] || 'N') + (agent.user.lastName?.[0] || 'A')).toUpperCase();
   const isActive = agent.status === 'APPROVED';
+  const terr = agent.territories?.[0];
+  const fullName = `${agent.user.firstName} ${agent.user.lastName}`.trim();
+
   return (
-    <View style={[styles.card, Shadow.sm]}>
-      <View style={[styles.avatar, !isActive && { opacity: 0.5 }]}>
-        <Text style={styles.initials}>{initials}</Text>
-      </View>
-      <View style={styles.cardInfo}>
-        <View style={styles.cardNameRow}>
-          <Text style={styles.cardName}>{agent.user.firstName} {agent.user.lastName}</Text>
-          <CommissionTierBadge tier={agent.tier as 'BRONZE' | 'SILVER' | 'GOLD'} />
+    <View style={[styles.card, Shadow.sm, { flexDirection: 'column', alignItems: 'stretch' }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
+        <View style={[styles.avatar, !isActive && { opacity: 0.5 }]}>
+          <Text style={styles.initials}>{initials}</Text>
         </View>
-        <Text style={styles.cardCode}>#{agent.agentCode}</Text>
-        <Text style={styles.cardDate}>Joined {format(new Date(agent.createdAt), 'dd MMM yyyy')}</Text>
+        <View style={styles.cardInfo}>
+          <View style={styles.cardNameRow}>
+            <Text style={styles.cardName}>{fullName}</Text>
+            <CommissionTierBadge tier={agent.tier as 'BRONZE' | 'SILVER' | 'GOLD'} />
+          </View>
+          <Text style={styles.cardCode}>
+            #{agent.agentCode} · {(agent.agentType || 'BASIC_AGENT').replace(/_/g, ' ')}
+          </Text>
+          {terr ? (
+            <Text style={styles.cardDate}>
+              {[terr.ward || terr.lga, terr.pollingUnit].filter(Boolean).join(' · ')}
+            </Text>
+          ) : (
+            <Text style={styles.cardDate}>Joined {format(new Date(agent.createdAt), 'dd MMM yyyy')}</Text>
+          )}
+        </View>
+        <View style={styles.cardRight}>
+          <Text style={styles.cardVolume}>₦{(agent.monthlyVolume / 1000).toFixed(0)}k</Text>
+          <Text style={styles.cardSub}>{agent.totalUsers} users</Text>
+          <View style={[styles.statusDot, { backgroundColor: isActive ? Colors.accent : Colors.warning }]} />
+        </View>
       </View>
-      <View style={styles.cardRight}>
-        <Text style={styles.cardVolume}>₦{(agent.monthlyVolume / 1000).toFixed(0)}k</Text>
-        <Text style={styles.cardSub}>{agent.totalUsers} users</Text>
-        <View style={[styles.statusDot, { backgroundColor: isActive ? Colors.accent : Colors.warning }]} />
+
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+        {agent.status === 'PENDING' && (
+          <TouchableOpacity
+            style={styles.miniPrimaryBtn}
+            onPress={() => onAction(agent.id, { action: 'approve' })}
+          >
+            <Text style={styles.miniPrimaryTxt}>Approve</Text>
+          </TouchableOpacity>
+        )}
+        {agent.status === 'APPROVED' && (
+          <>
+            <TouchableOpacity
+              style={styles.miniGhostBtn}
+              onPress={() =>
+                Alert.alert('Pause Sub-Agent?', `Temporarily pause ${fullName}?`, [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Pause',
+                    style: 'destructive',
+                    onPress: () => onAction(agent.id, { action: 'suspend', reason: 'Paused by Super Agent' }),
+                  },
+                ])
+              }
+            >
+              <Text style={styles.miniGhostTxt}>Pause</Text>
+            </TouchableOpacity>
+            {agent.agentType !== 'TEAM_LEAD' && (
+              <TouchableOpacity
+                style={styles.miniGhostBtn}
+                onPress={() => {
+                  const nextRole = agent.agentType === 'BASIC_AGENT' ? 'PREMIUM_AGENT' : 'TEAM_LEAD';
+                  Alert.alert('Promote Sub-Agent?', `Promote ${fullName} to ${nextRole.replace('_', ' ')}?`, [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Promote',
+                      onPress: () => onAction(agent.id, { action: 'promote', targetRole: nextRole }),
+                    },
+                  ]);
+                }}
+              >
+                <Text style={styles.miniGhostTxt}>Promote</Text>
+              </TouchableOpacity>
+            )}
+          </>
+        )}
+        {agent.status === 'SUSPENDED' && (
+          <TouchableOpacity
+            style={styles.miniPrimaryBtn}
+            onPress={() => onAction(agent.id, { action: 'reinstate', reason: 'Reinstated by Super Agent' })}
+          >
+            <Text style={styles.miniPrimaryTxt}>Reinstate</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -83,13 +161,24 @@ export default function NetworkScreen() {
 
   useEffect(() => { fetchNetwork(true); }, []);
 
+  async function handleSubAction(id: string, payload: Record<string, unknown>) {
+    try {
+      const res = await api.post<{ message?: string }>(`/api/agent/network/sub-agents/${id}/action`, payload);
+      Alert.alert('Updated', res?.message || 'Sub-agent updated successfully.');
+      void fetchNetwork(true);
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Action failed.');
+    }
+  }
+
   async function generateLink() {
     setLinkLoading(true);
     try {
       const res = await api.post<{ data: { link: string; agentCode: string } }>('/api/agent/sub-agent-link', {});
       const { link } = res.data;
+      const appUrl = data?.appLinks?.androidDownloadUrl || 'https://agents.nillar.com';
       await Share.share({
-        message: `Join my Nillar agent network! Register as a sub-agent using this link and start earning commissions:\n\n${link}`,
+        message: `Join my Nillar Agent team!\n\n1. Apply here: ${link}\n2. Get the Nillar Agent App: ${appUrl}`,
         url: link,
       });
     } catch {}
@@ -103,7 +192,7 @@ export default function NetworkScreen() {
       <FlatList
         data={data?.subAgents ?? []}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => <SubAgentCard agent={item} />}
+        renderItem={({ item }) => <SubAgentCard agent={item} onAction={handleSubAction} />}
         contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => fetchNetwork(true)} tintColor={Colors.accent} />}
         onEndReached={() => {
@@ -190,4 +279,8 @@ const styles = StyleSheet.create({
   emptyIconWrap: { width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.surface, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md },
   emptyTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.text, marginBottom: Spacing.sm },
   emptySub: { fontSize: FontSize.sm, color: Colors.textSecondary, textAlign: 'center', maxWidth: 280 },
+  miniPrimaryBtn: { backgroundColor: Colors.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8 },
+  miniPrimaryTxt: { color: Colors.primaryFg, fontSize: FontSize.xs, fontWeight: FontWeight.bold },
+  miniGhostBtn: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8 },
+  miniGhostTxt: { color: Colors.text, fontSize: FontSize.xs, fontWeight: FontWeight.semiBold },
 });
